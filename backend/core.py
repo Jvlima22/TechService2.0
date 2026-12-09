@@ -16,6 +16,11 @@ bearer = HTTPBearer(auto_error=False)
 def now(): return datetime.now(timezone.utc).isoformat()
 def uid(): return str(uuid.uuid4())
 
+def public_url(request=None):
+    """Endereço público do app para links enviados ao cliente. APP_URL tem prioridade; depois FRONTEND_URL; por fim o próprio domínio da requisição."""
+    base = os.environ.get('APP_URL') or os.environ.get('FRONTEND_URL') or (str(request.base_url) if request is not None else '')
+    return base.strip().rstrip('/')
+
 class Repo:
     """All tenant-owned data access must pass this company-scoped repository."""
     def __init__(self, principal): self.p = principal; self.company_id = principal['company_id']
@@ -33,8 +38,9 @@ class Repo:
         return doc
     async def update(self, collection, query, values):
         return await db[collection].update_one(self.scope(query), {'$set': values})
-    async def push_field(self, field):
-        return await db.companies.update_one(self.scope({'$expr': {'$lt': [{'$size': '$custom_fields'}, 5]}}), {'$push': {'custom_fields': field}})
+    async def push_field(self, field, limit):
+        # A condição de tamanho fica na própria atualização para duas requisições simultâneas não passarem do limite.
+        return await db.companies.update_one(self.scope({f'custom_fields.{limit - 1}': {'$exists': False}}), {'$push': {'custom_fields': field}})
     async def counter(self):
         doc = await db.companies.find_one_and_update(self.scope(), {'$inc': {'counter': 1}}, projection={'_id': 0}, return_document=True)
         return doc['counter']

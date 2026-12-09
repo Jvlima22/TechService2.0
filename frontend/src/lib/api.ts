@@ -1,8 +1,11 @@
 import axios from 'axios';
 
-const configuredBackendUrl = process.env.REACT_APP_BACKEND_URL || '';
+// Em produção a API fica no mesmo domínio do site (/api), então o endereço é relativo e
+// funciona em qualquer domínio próprio. REACT_APP_BACKEND_URL só é necessário em desenvolvimento
+// ou se a API for hospedada em outro domínio.
+const configuredBackendUrl = (process.env.REACT_APP_BACKEND_URL || '').replace(/\/$/, '');
 const backendUrl = process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/i.test(configuredBackendUrl)
-  ? 'https://techservice-tgl.vercel.app'
+  ? ''
   : configuredBackendUrl;
 export const api = axios.create({ baseURL: `${backendUrl}/api` });
 

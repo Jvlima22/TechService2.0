@@ -8,6 +8,7 @@ from pymongo.errors import DuplicateKeyError
 from core import db, Repo, uid, now, JWT_SECRET, principal, audit
 from models import Register, Login, ForgotPassword, ResetPassword
 from templates import TEMPLATES, template
+from plans import public_company
 
 router = APIRouter(prefix='/api/auth')
 def hash_password(password): return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
@@ -16,7 +17,7 @@ def public_user(u):
 async def session(user):
     token = jwt.encode({'sub':user['id'],'company_id':user['company_id'],'scope':'session','exp':datetime.now(timezone.utc)+timedelta(days=3)}, JWT_SECRET, algorithm='HS256')
     c = await Repo(user).one('companies')
-    return {'token':token,'user':public_user(user),'company':c,'template':template(c['niche'])}
+    return {'token':token,'user':public_user(user),'company':public_company(c),'template':template(c['niche'])}
 
 async def create_company(data, demo=False):
     company_id = uid(); repo = Repo({'company_id':company_id})

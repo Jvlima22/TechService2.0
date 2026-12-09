@@ -3,11 +3,13 @@ import os
 import jwt
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
-from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from core import Repo, require, now, uid, audit, order_view, JWT_SECRET, authorize
+import logging
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks, Request
+from core import Repo, require, now, uid, audit, order_view, JWT_SECRET, authorize, public_url
 from models import OrderInput, QuoteInput, Transition, Decision, Payment
 from templates import template, validate_fields, STATUSES, TRANSITIONS
 import asaas
+import httpx
 
 router = APIRouter(prefix='/api')
 def rounded(value): return float(Decimal(str(value)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
@@ -84,23 +86,25 @@ async def quote(order_id:str,data:QuoteInput,p=Depends(require('operate'))):
     await audit(p,'quote_updated','Diagnóstico e orçamento atualizados',order_id,{'before':order['total'],'after':total})
     return order_view(new,p)
 
-async def request_approval(repo,order,p,tasks):
+async def request_approval(repo,order,p,tasks,request=None):
     if not order.get('quote') or not order.get('diagnosis'): raise HTTPException(422,'Registre o diagnóstico e pelo menos um item de orçamento')
+    base=public_url(request)
+    if not base: raise HTTPException(503,'Configure APP_URL com o endereço público do sistema para gerar links de aprovação')
     expires=datetime.now(timezone.utc)+timedelta(days=3)
     token=jwt.encode({'scope':'approval','company_id':repo.company_id,'order_id':order['id'],'jti':uid(),'exp':expires}, JWT_SECRET, algorithm='HS256')
     new=await commit(repo,order,{'status':'awaiting','approval_hash':hashlib.sha256(token.encode()).hexdigest(),'approval_expires':expires.isoformat(),'approval_decision':None})
     await audit(p,'status_changed','Orçamento enviado para aprovação',order['id'],{'from':order['status'],'to':'awaiting'})
-    link=f"{os.environ['APP_URL'].rstrip('/')}/p/{token}"
+    link=f"{base}/p/{token}"
     await notify(repo,new,tasks,link)
     return {'order':order_view(new,p),'approval_url':link}
 
 @router.post('/orders/{order_id}/status')
-async def transition(order_id:str,data:Transition,tasks:BackgroundTasks,p=Depends(require('operate'))):
+async def transition(order_id:str,data:Transition,tasks:BackgroundTasks,request:Request,p=Depends(require('operate'))):
     repo=Repo(p); order=await expire(repo,await repo.one('orders',{'id':order_id}))
     if data.status not in TRANSITIONS.get(order['status'],[]): raise HTTPException(409,'Transição de status não permitida')
     if data.status=='delivered': authorize(p,'finance')
     if data.status=='cancelled' and len(data.reason.strip())<3: raise HTTPException(422,'Informe o motivo do cancelamento')
-    if data.status=='awaiting': return await request_approval(repo,order,p,tasks)
+    if data.status=='awaiting': return await request_approval(repo,order,p,tasks,request)
     values={'status':data.status}
     if data.status=='diagnosis': values['approval_hash']=''
     if data.status=='cancelled': values['cancel_reason']=data.reason
@@ -111,10 +115,10 @@ async def transition(order_id:str,data:Transition,tasks:BackgroundTasks,p=Depend
     return {'order':order_view(new,p)}
 
 @router.post('/orders/{order_id}/approval-link')
-async def approval_link(order_id:str,tasks:BackgroundTasks,p=Depends(require('operate'))):
+async def approval_link(order_id:str,tasks:BackgroundTasks,request:Request,p=Depends(require('operate'))):
     repo=Repo(p); order=await expire(repo,await repo.one('orders',{'id':order_id}))
     if order['status'] not in ['diagnosis','awaiting','rejected']: raise HTTPException(409,'Orçamento não está em revisão ou aguardando aprovação')
-    return await request_approval(repo,order,p,tasks)
+    return await request_approval(repo,order,p,tasks,request)
 
 @router.post('/orders/{order_id}/payment')
 async def payment(order_id:str,data:Payment,tasks:BackgroundTasks,p=Depends(require('finance'))):
@@ -139,6 +143,27 @@ async def pix_charge(order_id:str,p=Depends(require('finance'))):
     if amount<=0: raise HTTPException(409,'Esta ordem já está paga')
     return {'order_id':order_id,'number':order['number'],'amount':amount,'pix_key':key,'copy_paste':pix_payload(key,amount,company.get('name','TECH SERVICE')),'mode':'direct'}
 
+async def create_online_checkout(repo, order, payer_name):
+    """Gera a cobrança na conta Asaas da própria empresa e devolve o link da fatura."""
+    company = await repo.one('companies')
+    client_api = asaas.company_client(company)
+    if not client_api:
+        raise HTTPException(422, 'Esta empresa não aceita pagamento online. Escolha pagar na retirada.')
+    client = await repo.one('clients', {'id': order['client_id']})
+    try:
+        customer_id = client.get('asaas_customer_id')
+        if not customer_id:
+            customer = await client_api.create_customer(name=client.get('name') or payer_name, email=client.get('email', ''), phone=client.get('phone', ''), document=client.get('document', ''))
+            customer_id = customer['id']
+            await repo.update('clients', {'id': client['id']}, {'asaas_customer_id': customer_id})
+        amount = rounded(order['total'] - order.get('paid', 0))
+        charge = await client_api.create_payment(customer_id=customer_id, value=amount, order_id=order['id'], description=f"Ordem de Serviço #{order['number']} - {order['item']}")
+    except (asaas.AsaasError, KeyError, httpx.HTTPError):
+        logging.exception('Falha ao gerar cobrança Asaas da OS %s', order['id'])
+        raise HTTPException(502, 'Não foi possível gerar o pagamento online agora. Tente novamente ou escolha pagar na retirada.')
+    await repo.insert('payments', {'order_id': order['id'], 'provider': 'asaas', 'provider_payment_id': charge['id'], 'checkout_id': charge['id'], 'amount': amount, 'status': 'PENDING'})
+    return charge.get('invoiceUrl')
+
 async def resolve_public(token):
     try:
         payload=jwt.decode(token,JWT_SECRET,algorithms=['HS256'],options={'verify_exp':False})
@@ -156,7 +181,7 @@ async def resolve_public(token):
 @router.get('/public/orders/{token}')
 async def public_order(token:str):
     p,repo,order=await resolve_public(token); company=await repo.one('companies')
-    return {'company_name':company['name'],'number':order['number'],'item':order['item'],'problem':order['problem'],'diagnosis':order['diagnosis'],'quote':order['quote'],'total':order['total'],'status':order['status'],'expires':order['approval_expires'],'decision':order.get('approval_decision')}
+    return {'company_name':company['name'],'number':order['number'],'item':order['item'],'problem':order['problem'],'diagnosis':order['diagnosis'],'quote':order['quote'],'total':order['total'],'status':order['status'],'expires':order['approval_expires'],'decision':order.get('approval_decision'),'online_payment':asaas.company_client(company) is not None}
 
 @router.post('/public/orders/{token}/decision')
 async def public_decision(token:str,data:Decision,tasks:BackgroundTasks):
@@ -168,32 +193,10 @@ async def public_decision(token:str,data:Decision,tasks:BackgroundTasks):
     checkout_url = None
     new_status = data.decision
     if data.decision == 'approved':
+        new_status = 'approved'
         if data.payment_method == 'online':
-            try:
-                # Create dummy customer for now or retrieve if exists
-                customer = await asaas.create_customer(name=data.name, email=order.get('client_email', ''))
-                checkout = await asaas.create_checkout(
-                    customer_id=customer['id'],
-                    value=order['total'],
-                    order_id=order['id'],
-                    description=f"Ordem de Serviço #{order['number']} - {order['item']}"
-                )
-                checkout_url = checkout.get('invoiceUrl')
-                
-                # Save payment record
-                await repo.insert('payments', {
-                    'order_id': order['id'],
-                    'checkout_id': checkout['id'],
-                    'amount': order['total'],
-                    'status': 'PENDING'
-                })
-                new_status = 'awaiting_payment'
-                
-            except Exception as e:
-                print("Failed to create Asaas Checkout:", e)
-                raise HTTPException(500, 'Falha ao gerar link de pagamento')
-        else:
-            new_status = 'approved'
+            checkout_url = await create_online_checkout(repo, order, data.name)
+            new_status = 'awaiting_payment'
 
     new=await commit(repo,order,{'status':new_status,'approval_decision':decision})
     p['name']=data.name

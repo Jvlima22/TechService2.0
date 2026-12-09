@@ -154,9 +154,9 @@ export default function Settings(){
     <section className="settings-band" data-settings-section="general">
      <div className="section-heading">
       <div>
-       <h2 data-testid="custom-fields-title">Campos personalizados <span className="count-pill">{session.company.custom_fields.length}/5</span></h2>
+       <h2 data-testid="custom-fields-title">Campos personalizados <span className="count-pill">{session.company.custom_fields.length}{(session.company.custom_fields_limit??5)<99?`/${session.company.custom_fields_limit??5}`:''}</span></h2>
       </div>
-      <Btn secondary testId="add-custom-field" disabled={session.company.custom_fields.length>=5} onClick={()=>setOpen(true)}>
+      <Btn secondary testId="add-custom-field" disabled={session.company.custom_fields.length>=(session.company.custom_fields_limit??5)} onClick={()=>setOpen(true)}>
        <Plus size={14}/>Adicionar campo
       </Btn>
      </div>
