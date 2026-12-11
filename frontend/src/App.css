@@ -4487,10 +4487,5 @@ select {
 /* Esconde o seletor de arquivo nativo ("Choose File") dentro do botão Anexar foto; o rótulo continua clicável. */
 .file-upload-label input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .file-upload-label{position:relative;cursor:pointer}
-/* Logo da empresa: barra lateral e envio em Configurações */
-.company-avatar.has-logo{object-fit:contain;background:#fff;padding:2px}
-.company-logo-row{display:flex;align-items:center;gap:16px;padding:16px;margin:18px 0 6px;border:1px solid #292f43;border-radius:10px;background:#151a27}
-.company-logo-row .profile-upload-copy{flex:1;min-width:0}
-.company-logo-preview{width:56px;height:56px;border-radius:10px;display:grid;place-items:center;flex-shrink:0;background:#29233e;color:#b4a8fc;border:1px solid #43365a;font-weight:700;font-size:18px}
-.company-logo-preview.has-logo{object-fit:contain;background:#fff;padding:4px}
-@media (max-width:600px){.company-logo-row{flex-wrap:wrap}.company-logo-row .profile-upload-button{width:100%;justify-content:center;text-align:center}}
+/* Logo da empresa na barra lateral */
+.company-avatar.has-logo{object-fit:cover;padding:0}
