@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from pymongo.errors import DuplicateKeyError
 from core import db, Repo, require, audit, uid, now, order_view
-from models import ClientInput, UserInput, CustomField, CompanyInput, PaymentSettingsInput, DocResponse
+from models import ServiceInput, ClientInput, UserInput, CustomField, CompanyInput, PaymentSettingsInput, DocResponse
 from auth_routes import hash_password, public_user
 from templates import STATUSES
 router=APIRouter(prefix='/api')
@@ -17,6 +17,22 @@ async def create_client(data:ClientInput,p=Depends(require('operate'))):
 @router.put('/clients/{client_id}',response_model=DocResponse)
 async def update_client(client_id:str,data:ClientInput,p=Depends(require('operate'))):
     repo=Repo(p); await repo.one('clients',{'id':client_id}); await repo.update('clients',{'id':client_id},data.model_dump()); await audit(p,'client_updated',f"Cliente {data.name} atualizado");return await repo.one('clients',{'id':client_id})
+
+# Tabela de serviços: preços padrão que o orçamento usa como ponto de partida; o valor
+# continua editável em cada OS. Excluir só desativa, para não afetar orçamentos antigos.
+@router.get('/services')
+async def services(p=Depends(require('read'))):
+    rows=await Repo(p).find('services',{'active':True},limit=1000)
+    return sorted(rows,key=lambda r:r['name'].lower())
+@router.post('/services')
+async def create_service(data:ServiceInput,p=Depends(require('settings'))):
+    row=await Repo(p).insert('services',{**data.model_dump(),'active':True}); await audit(p,'service_created',f"Serviço {data.name} cadastrado na tabela"); return row
+@router.put('/services/{service_id}')
+async def update_service(service_id:str,data:ServiceInput,p=Depends(require('settings'))):
+    repo=Repo(p); await repo.one('services',{'id':service_id,'active':True}); await repo.update('services',{'id':service_id},data.model_dump()); await audit(p,'service_updated',f"Serviço {data.name} atualizado na tabela"); return await repo.one('services',{'id':service_id})
+@router.delete('/services/{service_id}')
+async def delete_service(service_id:str,p=Depends(require('settings'))):
+    repo=Repo(p); row=await repo.one('services',{'id':service_id,'active':True}); await repo.update('services',{'id':service_id},{'active':False}); await audit(p,'service_removed',f"Serviço {row['name']} removido da tabela"); return {'ok':True}
 
 @router.get('/users')
 async def users(p=Depends(require('read'))):

@@ -115,7 +115,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
             data-testid="global-search-input"
             type="text"
             className="global-search-input"
-            placeholder="Buscar ordens de serviço, clientes, equipamentos..."
+            placeholder="Buscar ordens de serviço e clientes..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -181,7 +181,7 @@ export function GlobalSearch({ open, onClose }: GlobalSearchProps) {
                       <div className="search-item-badge-os">#{o.number}</div>
                       <div className="search-item-details">
                         <div className="search-item-primary">
-                          <strong>{o.item || 'Equipamento'}</strong>
+                          <strong>{o.item || 'Ordem de serviço'}</strong>
                           <span className="search-item-dot">•</span>
                           <span className="search-item-client">{o.client_name}</span>
                         </div>

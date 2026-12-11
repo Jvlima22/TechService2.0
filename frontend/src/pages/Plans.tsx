@@ -329,7 +329,7 @@ export default function Plans() {
                   <td>
                     <div className="feat-item-info">
                       <Sliders size={16} />
-                      <div><strong>Campos Personalizados</strong><span>Atributos extras para aparelhos</span></div>
+                      <div><strong>Campos Personalizados</strong><span>Informações extras em cada OS</span></div>
                     </div>
                   </td>
                   <td className="tc">Até 3 campos</td>

@@ -4,13 +4,13 @@ from decimal import Decimal
 
 STATUS_LABELS = {
     'open': ('OS aberta', 'Sua ordem de serviço foi registrada.'),
-    'diagnosis': ('Em diagnóstico', 'Nossa equipe está analisando o equipamento.'),
+    'diagnosis': ('Em análise', 'Nossa equipe está avaliando o seu atendimento.'),
     'awaiting': ('Aguardando aprovação', 'Seu orçamento está pronto para análise.'),
     'approved': ('Orçamento aprovado', 'O serviço foi aprovado e seguirá para execução.'),
     'awaiting_payment': ('Aguardando pagamento', 'Conclua o pagamento para liberarmos a próxima etapa.'),
     'paid': ('Pagamento confirmado', 'Recebemos o pagamento referente à sua ordem.'),
     'in_progress': ('Em execução', 'O serviço está sendo realizado pela nossa equipe.'),
-    'completed': ('Serviço concluído', 'O reparo foi concluído e está pronto para retirada ou entrega.'),
+    'completed': ('Serviço concluído', 'O serviço foi concluído.'),
     'delivered': ('OS finalizada', 'A ordem de serviço foi finalizada.'),
     'cancelled': ('OS cancelada', 'A ordem de serviço foi cancelada.'),
     'rejected': ('Orçamento recusado', 'O orçamento não foi aprovado.'),

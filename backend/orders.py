@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from core import Repo, require, now, uid, audit, order_view, JWT_SECRET, authorize
 from models import OrderInput, QuoteInput, Transition, Decision, Payment
-from templates import template, validate_fields, STATUSES, TRANSITIONS
+from templates import template, validate_fields, status_label, STATUSES, TRANSITIONS
 import asaas
 
 router = APIRouter(prefix='/api')
@@ -106,7 +106,8 @@ async def transition(order_id:str,data:Transition,tasks:BackgroundTasks,p=Depend
     if data.status=='cancelled': values['cancel_reason']=data.reason
     if data.status=='completed': values['completed_at']=now()
     new=await commit(repo,order,values)
-    await audit(p,'status_changed',f"Status alterado para {STATUSES[data.status]}"+(f': {data.reason}' if data.reason else ''),order_id,{'from':order['status'],'to':data.status})
+    company=await repo.one('companies')
+    await audit(p,'status_changed',f"Status alterado para {status_label(company.get('niche'),data.status)}"+(f': {data.reason}' if data.reason else ''),order_id,{'from':order['status'],'to':data.status})
     await notify(repo,new,tasks)
     return {'order':order_view(new,p)}
 

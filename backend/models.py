@@ -48,6 +48,11 @@ class OrderInput(Input):
             date.fromisoformat(v)
         return v
 
+class ServiceInput(Input):
+    name: str = Field(min_length=2, max_length=150)
+    price: float = Field(ge=0, le=10000000)
+    unit: str = Field(default='', max_length=20)
+
 class QuoteLine(Input):
     description: str = Field(min_length=2, max_length=200)
     quantity: float = Field(gt=0, le=10000)

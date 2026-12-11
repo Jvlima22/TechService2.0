@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {NavLink,Outlet,useLocation,Link} from 'react-router-dom';
-import {LayoutDashboard,ClipboardList,Users,Wallet,BarChart3,Settings,ChevronsUpDown,Bell,Search,Menu,LogOut,ShieldCheck,Command,PanelRightOpen,PanelLeftOpen,Activity,ArrowUpRight as AUR,X,User,ChevronRight,Zap} from 'lucide-react';
+import {LayoutDashboard,ClipboardList,Tags,Users,Wallet,BarChart3,Settings,ChevronsUpDown,Bell,Search,Menu,LogOut,ShieldCheck,Command,PanelRightOpen,PanelLeftOpen,Activity,ArrowUpRight as AUR,X,User,ChevronRight,Zap} from 'lucide-react';
 import {useSession} from '../lib/session';
 import {Avatar,UserAvatar,IconBtn} from './Common';
 import {GlobalSearch} from './GlobalSearch';
@@ -9,6 +9,7 @@ const navigation=[
  {to:'/',label:'Visão geral',icon:LayoutDashboard,admin:true},
  {to:'/orders',label:'Ordens de serviço',icon:ClipboardList},
  {to:'/clients',label:'Clientes',icon:Users},
+ {to:'/services',label:'Serviços',icon:Tags},
  {to:'/finance',label:'Financeiro',icon:Wallet,admin:true},
  {to:'/reports',label:'Relatórios',icon:BarChart3,admin:true}
 ];

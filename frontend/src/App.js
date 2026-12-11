@@ -8,6 +8,7 @@ import Dashboard from './pages/Dashboard';
 import Orders from './pages/Orders';
 import OrderDetail from './pages/OrderDetail';
 import Clients from './pages/Clients';
+import Services from './pages/Services';
 import Finance from './pages/Finance';
 import Reports from './pages/Reports';
 import Team from './pages/Team';
@@ -33,6 +34,7 @@ function AppContent(){
         <Route path="orders" element={<Orders/>}/>
         <Route path="orders/:id" element={<OrderDetail/>}/>
         <Route path="clients" element={<Clients/>}/>
+        <Route path="services" element={<Services/>}/>
         <Route element={<Admin/>}>
           <Route path="finance" element={<Finance/>}/>
           <Route path="reports" element={<Reports/>}/>
