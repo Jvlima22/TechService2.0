@@ -41,27 +41,41 @@ export const Avatar = ({name, size = '', id}: any) => (
 // Uma única busca da foto por versão, compartilhada por todos os avatares da tela
 // (barra lateral, topo e menu). A versão vem de session.user.profile_image_url, que muda
 // a cada envio; assim, depois do upload, todos os avatares trocam juntos.
-let avatarCache: {key:string; url:Promise<string>} | null = null;
-const loadAvatar = (key:string) => {
-  if (avatarCache?.key === key) return avatarCache.url;
-  const previous = avatarCache;
-  const url = api.get('/profile/avatar',{responseType:'blob'}).then(r=>URL.createObjectURL(r.data)).catch(()=>'');
-  avatarCache = {key, url};
-  url.then(()=>previous?.url.then(old=>{ if (old) URL.revokeObjectURL(old); }));
+// O mesmo vale para o logo da empresa. A imagem exige o token, por isso vem como blob.
+const imageCache: Record<string,{key:string; url:Promise<string>}> = {};
+const loadImage = (endpoint:string, key:string) => {
+  const current = imageCache[endpoint];
+  if (current?.key === key) return current.url;
+  const url = api.get(endpoint,{responseType:'blob'}).then(r=>URL.createObjectURL(r.data)).catch(()=>'');
+  imageCache[endpoint] = {key, url};
+  url.then(()=>current?.url.then(old=>{ if (old) URL.revokeObjectURL(old); }));
   return url;
+};
+const useProtectedImage = (endpoint:string, key:string) => {
+  const [src,setSrc]=useState('');
+  useEffect(()=>{
+    if (!key) { setSrc(''); return; }
+    let active = true;
+    loadImage(endpoint, key).then(url=>{ if (active) setSrc(url); });
+    return ()=>{ active = false; };
+  },[endpoint,key]);
+  return src;
+};
+
+// Logo da empresa na barra lateral; sem logo enviado, mostra as iniciais do nome.
+export const CompanyLogo = ({className = 'company-avatar'}: any) => {
+  const {session} = useSession();
+  const company = session?.company || {};
+  const src = useProtectedImage('/company/logo', company.logo_url ? `${company.id}:${company.logo_url}` : '');
+  return src
+    ? <img src={src} className={`${className} has-logo`} alt={`Logo de ${company.name}`} data-testid="company-logo"/>
+    : <span className={`${className} company-initials`} data-testid="company-logo-initials">{initials(company.name)}</span>;
 };
 
 export const UserAvatar = ({name, size = '', id}: any) => {
   const {session} = useSession();
   const imageUrl = session?.user?.profile_image_url || '';
-  const key = imageUrl ? `${session.user.id}:${imageUrl}` : '';
-  const [src,setSrc]=useState('');
-  useEffect(()=>{
-    if (!key) { setSrc(''); return; }
-    let active = true;
-    loadAvatar(key).then(url=>{ if (active) setSrc(url); });
-    return ()=>{ active = false; };
-  },[key]);
+  const src = useProtectedImage('/profile/avatar', imageUrl ? `${session.user.id}:${imageUrl}` : '');
   return <span data-testid={id || `user-avatar-${name}`} className={`avatar ${size}`}>{src?<img src={src} alt={`Foto de ${name}`}/>:initials(name)}</span>;
 };
 

@@ -16,6 +16,7 @@ def public_user(u):
 async def session(user):
     token = jwt.encode({'sub':user['id'],'company_id':user['company_id'],'scope':'session','exp':datetime.now(timezone.utc)+timedelta(days=3)}, JWT_SECRET, algorithm='HS256')
     c = await Repo(user).one('companies')
+    c['logo_url'] = f"/api/company/logo?v={c.get('logo_version','1')}" if c.get('logo_path') else ''
     return {'token':token,'user':public_user(user),'company':c,'template':template(c['niche'])}
 
 async def create_company(data, demo=False):

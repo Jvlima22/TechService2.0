@@ -2,7 +2,7 @@ import React,{useState,useEffect,useRef} from 'react';
 import {NavLink,Outlet,useLocation,Link} from 'react-router-dom';
 import {LayoutDashboard,ClipboardList,Tags,Users,Wallet,BarChart3,Settings,ChevronsUpDown,Bell,Search,Menu,LogOut,ShieldCheck,Command,PanelRightOpen,PanelLeftOpen,Activity,ArrowUpRight as AUR,X,User,ChevronRight,Zap} from 'lucide-react';
 import {useSession} from '../lib/session';
-import {Avatar,UserAvatar,IconBtn} from './Common';
+import {Avatar,UserAvatar,IconBtn,CompanyLogo} from './Common';
 import {GlobalSearch} from './GlobalSearch';
 
 const navigation=[
@@ -166,7 +166,7 @@ export default function Layout(){
     </Link>
     {!collapsed&&(
      <button className="company-switch" data-testid="company-settings-link" onClick={()=>{window.location.href=isAdmin?'/settings':'/orders';}}>
-      <img src="/logo-alt.png" className="company-avatar" style={{objectFit: 'contain', backgroundColor: 'transparent'}} alt="TGL Solutions" />
+      <CompanyLogo/>
       <div><strong>{session.company.name}</strong><span>{session.template.name}</span></div>
       <ChevronsUpDown size={15}/>
      </button>

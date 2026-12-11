@@ -2,7 +2,7 @@ import React,{useState,useEffect} from 'react';
 import {Plus,Save,MessageCircle,Mail,Cloud,Copy,ShieldCheck,Zap,ArrowUpRight,Camera,UserRound,QrCode,CreditCard,RefreshCw,LockKeyhole,FileText,Webhook,ChevronRight,CheckCircle2,AlertCircle} from 'lucide-react';
 import {api,errorText} from '../lib/api';
 import {useSession} from '../lib/session';
-import {PageHead,Btn,Field,Modal,Select} from '../components/Common';
+import {PageHead,Btn,Field,Modal,Select,CompanyLogo} from '../components/Common';
 import {toast} from 'sonner';
 
 export default function Settings(){
@@ -31,6 +31,17 @@ export default function Settings(){
   return ()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);};
  },[session.user.profile_image_url]);
 
+ const [logoBusy,setLogoBusy]=useState(false);
+ const uploadLogo=async(e:any)=>{
+  const file=e.target.files?.[0];
+  if(!file)return;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast.error('Use uma imagem JPG, PNG ou WebP');e.target.value='';return;}
+  if(file.size>5*1024*1024){toast.error('A imagem deve ter até 5 MB');e.target.value='';return;}
+  setLogoBusy(true);
+  try{const fd=new FormData();fd.append('file',file);await api.post('/company/logo',fd,{headers:{'Content-Type':'multipart/form-data'}});await refresh();toast.success('Logo da empresa atualizado');}
+  catch(error){toast.error(errorText(error));}
+  finally{setLogoBusy(false);e.target.value='';}
+ };
  const uploadProfileImage=async(e:any)=>{
   const file=e.target.files?.[0];
   if(!file)return;
@@ -92,6 +103,11 @@ export default function Settings(){
     </section>
     <section className="settings-band company-overview-band" data-settings-section="general">
      <div className="section-heading"><div><h2 data-testid="general-company-title"><FileText size={18} style={{color:'#8170f4'}}/> Empresa logada</h2><p style={{fontSize:11,color:'#8190a7',marginTop:4}}>Confira os dados do workspace atual e altere as informações permitidas.</p></div></div>
+     <div className="company-logo-row" data-testid="company-logo-row">
+      <CompanyLogo className="company-logo-preview"/>
+      <div className="profile-upload-copy"><strong>Logo da empresa</strong><span>Aparece na barra lateral do sistema.</span><small>JPG, PNG ou WebP · até 5 MB</small></div>
+      <label className="profile-upload-button">{logoBusy?'Enviando...':'Enviar logo'}<input id="company-logo-upload" data-testid="company-logo-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadLogo} disabled={logoBusy}/></label>
+     </div>
      <form onSubmit={async e=>{e.preventDefault();setBusy(true);try{const fd=new FormData(e.currentTarget);await api.put('/company',{name:fd.get('company-name')});await refresh();toast.success('Dados da empresa atualizados');}catch(e){toast.error(errorText(e));}finally{setBusy(false);}}}>
       <div className="company-overview-grid"><Field id="general-company-name" label="Nome da empresa" name="company-name" defaultValue={session.company.name} required minLength={2}/><Field id="general-company-code" label="Código de acesso" value={session.company.code} disabled/><Field id="general-company-niche" label="Nicho de atuação" value={session.template.name} disabled/><Field id="general-company-counter" label="Próxima numeração de OS" value={`#${Number(session.company.counter||1000)+1}`} disabled/></div>
       <div className="company-readonly-grid"><div><span>Administrador responsável</span><strong>{session.user.name}</strong><small>{session.user.email}</small></div><div><span>Perfil de acesso</span><strong>{session.user.role==='admin'?'Administrador':'Técnico'}</strong><small>Acesso vinculado a este workspace</small></div><div><span>Status da empresa</span><strong className="connected">Ativa</strong><small>{session.company.demo?'Ambiente de demonstração':'Conta operacional'}</small></div></div>

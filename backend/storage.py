@@ -43,6 +43,34 @@ async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('ope
     await audit(p,'profile_image_updated','Imagem de perfil atualizada')
     return {'ok':True,'profile_image_url':f'/api/profile/avatar?v={version}'}
 
+IMAGE_TYPES={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}
+def valid_image(mime,data):
+    return (mime=='image/jpeg' and data.startswith(b'\xff\xd8\xff')) or (mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP')
+
+# Logo da empresa: aparece na barra lateral no lugar de um logo fixo. Só o administrador troca.
+@router.post('/company/logo')
+async def upload_company_logo(file:UploadFile=File(...),p=Depends(require('settings'))):
+    mime=file.content_type;ext=IMAGE_TYPES.get(mime)
+    if not ext: raise HTTPException(422,'Use uma imagem JPG, PNG ou WebP')
+    data=await file.read(5*1024*1024+1)
+    if not data or len(data)>5*1024*1024: raise HTTPException(422,'A imagem deve ter até 5 MB')
+    if not valid_image(mime,data): raise HTTPException(422,'O conteúdo não corresponde ao formato da imagem')
+    path=f"{os.environ['STORAGE_APP_NAME']}/logos/{p['company_id']}.{ext}"
+    try: r=await storage_request('PUT',path,content=data,headers={'Content-Type':mime})
+    except Exception: raise HTTPException(503,'Armazenamento indisponível. Tente novamente.')
+    version=uid()
+    await Repo(p).update('companies',{},{'logo_path':r.json()['path'],'logo_type':mime,'logo_version':version})
+    await audit(p,'company_logo_updated','Logo da empresa atualizado')
+    return {'ok':True,'logo_url':f'/api/company/logo?v={version}'}
+
+@router.get('/company/logo')
+async def download_company_logo(p=Depends(require('read'))):
+    company=await Repo(p).one('companies',required=False)
+    if not company or not company.get('logo_path'): raise HTTPException(404,'Logo não configurado')
+    try: r=await storage_request('GET',company['logo_path'])
+    except Exception: raise HTTPException(503,'Não foi possível carregar o logo')
+    return Response(r.content,media_type=company.get('logo_type','image/png'),headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
+
 @router.get('/profile/avatar')
 async def download_profile_avatar(p=Depends(require('read'))):
     user=await Repo(p).one('users',{'id':p['id']},required=False)
