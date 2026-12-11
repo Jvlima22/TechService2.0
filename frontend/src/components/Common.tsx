@@ -3,6 +3,7 @@ import {Loader2, Plus, Search, ArrowUpRight, Inbox} from 'lucide-react';
 import {Button} from './ui/button';
 import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription} from './ui/dialog';
 import {api,statuses, initials} from '../lib/api';
+import {useSession} from '../lib/session';
 
 // The dialog primitives are implemented in JavaScript. Casting the wrappers here
 // keeps the shared TypeScript components compatible with React 19 JSX children.
@@ -37,13 +38,30 @@ export const Avatar = ({name, size = '', id}: any) => (
   </span>
 );
 
+// Uma única busca da foto por versão, compartilhada por todos os avatares da tela
+// (barra lateral, topo e menu). A versão vem de session.user.profile_image_url, que muda
+// a cada envio; assim, depois do upload, todos os avatares trocam juntos.
+let avatarCache: {key:string; url:Promise<string>} | null = null;
+const loadAvatar = (key:string) => {
+  if (avatarCache?.key === key) return avatarCache.url;
+  const previous = avatarCache;
+  const url = api.get('/profile/avatar',{responseType:'blob'}).then(r=>URL.createObjectURL(r.data)).catch(()=>'');
+  avatarCache = {key, url};
+  url.then(()=>previous?.url.then(old=>{ if (old) URL.revokeObjectURL(old); }));
+  return url;
+};
+
 export const UserAvatar = ({name, size = '', id}: any) => {
+  const {session} = useSession();
+  const imageUrl = session?.user?.profile_image_url || '';
+  const key = imageUrl ? `${session.user.id}:${imageUrl}` : '';
   const [src,setSrc]=useState('');
   useEffect(()=>{
-    let url='';
-    api.get('/profile/avatar',{responseType:'blob'}).then(r=>{url=URL.createObjectURL(r.data);setSrc(url);}).catch(()=>{});
-    return ()=>{if(url)URL.revokeObjectURL(url);};
-  },[]);
+    if (!key) { setSrc(''); return; }
+    let active = true;
+    loadAvatar(key).then(url=>{ if (active) setSrc(url); });
+    return ()=>{ active = false; };
+  },[key]);
   return <span data-testid={id || `user-avatar-${name}`} className={`avatar ${size}`}>{src?<img src={src} alt={`Foto de ${name}`}/>:initials(name)}</span>;
 };
 

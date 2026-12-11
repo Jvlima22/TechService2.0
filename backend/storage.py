@@ -38,10 +38,10 @@ async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('ope
     path=f"{os.environ['STORAGE_APP_NAME']}/profiles/{p['company_id']}/{p['id']}.{ext}"
     try: r=await storage_request('PUT',path,content=data,headers={'Content-Type':mime})
     except Exception: raise HTTPException(503,'Armazenamento indisponível. Tente novamente.')
-    repo=Repo(p)
-    await repo.update('users',{'id':p['id']},{'profile_image_path':r.json()['path'],'profile_image_type':mime})
+    repo=Repo(p);version=uid()
+    await repo.update('users',{'id':p['id']},{'profile_image_path':r.json()['path'],'profile_image_type':mime,'profile_image_version':version})
     await audit(p,'profile_image_updated','Imagem de perfil atualizada')
-    return {'ok':True,'profile_image_url':'/api/profile/avatar'}
+    return {'ok':True,'profile_image_url':f'/api/profile/avatar?v={version}'}
 
 @router.get('/profile/avatar')
 async def download_profile_avatar(p=Depends(require('read'))):
