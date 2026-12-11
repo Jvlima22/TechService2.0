@@ -35,7 +35,7 @@ export default function Settings(){
   const file=e.target.files?.[0];
   if(!file)return;
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast.error('Use uma imagem JPG, PNG ou WebP');e.target.value='';return;}
-  if(file.size>5*1024*1024){toast.error('A imagem deve ter até 5 MB');e.target.value='';return;}
+  if(file.size>4*1024*1024){toast.error('A imagem deve ter até 4 MB');e.target.value='';return;}
   setProfileBusy(true);
   try{
    const fd=new FormData();fd.append('file',file);
@@ -86,7 +86,7 @@ export default function Settings(){
      </div>
      <div className="profile-upload-card">
       <div className="profile-upload-avatar">{profileImage?<img src={profileImage} alt={`Foto de ${session.user.name}`}/>:<span>{session.user.name?.split(' ').slice(0,2).map((n:string)=>n[0]).join('').toUpperCase()}</span>}<label className="profile-upload-trigger" htmlFor="profile-image-upload" title="Enviar imagem de perfil"><Camera size={14}/><input id="profile-image-upload" data-testid="profile-image-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadProfileImage} disabled={profileBusy}/></label></div>
-      <div className="profile-upload-copy"><strong>{session.user.name}</strong><span>{session.user.email}</span><small>JPG, PNG ou WebP · até 5 MB</small></div>
+      <div className="profile-upload-copy"><strong>{session.user.name}</strong><span>{session.user.email}</span><small>JPG, PNG ou WebP · até 4 MB</small></div>
       <label className="profile-upload-button">{profileBusy?'Enviando...':'Escolher imagem'}<input id="profile-image-upload-button" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadProfileImage} disabled={profileBusy}/></label>
      </div>
     </section>
