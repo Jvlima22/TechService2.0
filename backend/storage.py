@@ -9,20 +9,23 @@ router=APIRouter(prefix='/api')
 # Antes eram enviados ao armazenamento da Emergent, cuja chave foi desativada.
 # A Vercel limita o corpo da requisição a 4,5 MB, por isso o limite de 4 MB.
 MAX_BYTES=4*1024*1024
-bucket=AsyncIOMotorGridFSBucket(db,bucket_name='files')
+# Criado só na hora do uso: criar no import prende o cliente do Mongo ao loop
+# do import, e a Vercel inicia o app em outro loop (RuntimeError na subida).
+def bucket():
+    return AsyncIOMotorGridFSBucket(db,bucket_name='files')
 
 async def init_storage(force=False):
     await db['files.files'].create_index('filename')
 
 async def put_object(path,data,mime):
-    async for old in bucket.find({'filename':path}):
-        await bucket.delete(old._id)
-    await bucket.upload_from_stream(path,data,metadata={'contentType':mime})
+    async for old in bucket().find({'filename':path}):
+        await bucket().delete(old._id)
+    await bucket().upload_from_stream(path,data,metadata={'contentType':mime})
     return path
 
 async def get_object(path):
     try:
-        stream=await bucket.open_download_stream_by_name(path)
+        stream=await bucket().open_download_stream_by_name(path)
     except NoFile:
         raise FileNotFoundError(path)
     return await stream.read()
