@@ -1,9 +1,11 @@
 import axios from 'axios';
 
-const configuredBackendUrl = process.env.REACT_APP_BACKEND_URL || '';
-const backendUrl = process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/i.test(configuredBackendUrl)
-  ? 'https://techservice-tgl.vercel.app'
-  : configuredBackendUrl;
+// Em produção o vercel.json publica a API no mesmo domínio do site (/api). O endereço relativo
+// funciona em qualquer domínio (vercel.app, previews, domínio próprio) e evita CORS.
+// REACT_APP_BACKEND_URL só vale em desenvolvimento.
+const backendUrl = process.env.NODE_ENV === 'production'
+  ? ''
+  : (process.env.REACT_APP_BACKEND_URL || '').replace(/\/$/, '');
 export const api = axios.create({ baseURL: `${backendUrl}/api` });
 
 api.interceptors.request.use(config => {
