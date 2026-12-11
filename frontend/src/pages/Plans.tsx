@@ -57,6 +57,7 @@ const PLANS: Plan[] = [
       'Até 2 usuários/técnicos',
       'Gestão básica de clientes',
       'Até 3 campos personalizados',
+      '100 ações de IA por mês (orçamento, foto da etiqueta, explicação ao cliente)',
       'Acompanhamento do cliente via link público',
       'Relatórios básicos de desempenho',
       'Suporte via E-mail (24h)'
@@ -80,6 +81,7 @@ const PLANS: Plan[] = [
       'Tudo do plano Starter',
       'Até 5 usuários/técnicos',
       'Campos personalizados ilimitados',
+      '1.000 ações de IA por mês',
       'Módulo financeiro completo & receitas',
       'Notificações de OS via WhatsApp e E-mail',
       'Logotipo personalizado no portal do cliente',
@@ -103,6 +105,7 @@ const PLANS: Plan[] = [
     features: [
       'Tudo do plano Pro',
       'Usuários e técnicos ilimitados',
+      '5.000 ações de IA por mês',
       'Marca branca completa (White-label)',
       'Notificações customizadas ilimitadas',
       'Acesso à API de integração dedicada',
@@ -313,6 +316,17 @@ export default function Plans() {
                   <td className="tc">Até 2</td>
                   <td className="tc highlight">Até 5</td>
                   <td className="tc">Ilimitado</td>
+                </tr>
+                <tr>
+                  <td>
+                    <div className="feat-item-info">
+                      <Sparkles size={16} />
+                      <div><strong>Ações de IA por mês</strong><span>Sugestão de orçamento, leitura de etiqueta e explicação ao cliente</span></div>
+                    </div>
+                  </td>
+                  <td className="tc">100</td>
+                  <td className="tc highlight">1.000</td>
+                  <td className="tc">5.000</td>
                 </tr>
                 <tr>
                   <td>

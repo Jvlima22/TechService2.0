@@ -9,6 +9,7 @@ from auth_routes import hash_password, public_user
 from templates import STATUSES
 from plans import limits, public_company
 from storage import configured as storage_configured
+from ai import configured as ai_configured
 router=APIRouter(prefix='/api')
 
 @router.get('/clients',response_model=list[DocResponse])
@@ -54,7 +55,7 @@ async def custom_field(data:CustomField,p=Depends(require('settings'))):
 @router.get('/integrations')
 async def integrations(p=Depends(require('settings'))):
     from notifications import configured
-    return {'whatsapp':configured('whatsapp'),'email':configured('email'),'storage':storage_configured()}
+    return {'whatsapp':configured('whatsapp'),'email':configured('email'),'storage':storage_configured(),'ai':ai_configured()}
 
 @router.get('/payment-settings')
 async def payment_settings(p=Depends(require('settings'))):

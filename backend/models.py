@@ -92,6 +92,9 @@ class PaymentSettingsInput(Input):
     gateway_auth_method: Literal['oauth','token'] = 'token'
     gateway_api_key: str = Field(default='', max_length=500)
 
+class AISettingsInput(Input):
+    customer_explanation: bool = True
+
 class DocResponse(BaseModel):
     model_config = ConfigDict(extra='allow')
     id: str
