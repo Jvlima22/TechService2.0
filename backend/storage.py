@@ -1,30 +1,61 @@
+import io
 import os
 import asyncio
+import logging
 import httpx
+from bson.binary import Binary
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Response
-from core import db, Repo, require, uid, audit
+from core import db, Repo, require, uid, audit, now
 router=APIRouter(prefix='/api')
-STORAGE_BASE=(os.environ.get('INTEGRATION_PROXY_URL') or '').strip() or 'https://integrations.emergentagent.com'
-STORAGE_URL=STORAGE_BASE.rstrip('/')+'/objstore/api/v1/storage'
-storage_key=None
+log=logging.getLogger('storage')
+
+# Fotos e imagens ficam no próprio MongoDB (coleção "files"), sem depender de serviço externo.
+# Cada arquivo é reduzido antes de salvar para caber folgado no banco: fotos de OS até 1600 px,
+# imagens de perfil até 512 px. Limite de um documento no MongoDB: 16 MB; os envios aceitos têm até 10 MB.
+AVATAR_SIDE=512
+PHOTO_SIDE=1600
+
+class Stored:
+    def __init__(self,path,content=b''): self.path=path; self.content=content
+    def json(self): return {'path':self.path}
+
+def shrink(data,mime,max_side):
+    """Reduz a imagem mantendo o formato. Se falhar ou não ficar menor, devolve a original."""
+    try:
+        from PIL import Image, ImageOps
+        im=Image.open(io.BytesIO(data))
+        if max(im.size)<=max_side and len(data)<=700_000: return data
+        im=ImageOps.exif_transpose(im); im.thumbnail((max_side,max_side))
+        fmt={'image/jpeg':'JPEG','image/png':'PNG','image/webp':'WEBP'}[mime]
+        if fmt=='JPEG' and im.mode not in ('RGB','L'): im=im.convert('RGB')
+        out=io.BytesIO(); im.save(out,fmt,**({'optimize':True} if fmt=='PNG' else {'quality':85,'optimize':True}))
+        small=out.getvalue()
+        return small if len(small)<len(data) else data
+    except Exception:
+        log.exception('Falha ao reduzir imagem; salvando a original'); return data
+
+# Arquivos antigos que ficaram no armazenamento da Emergent: só leitura, enquanto a chave existir.
+LEGACY_URL=((os.environ.get('INTEGRATION_PROXY_URL') or '').strip() or 'https://integrations.emergentagent.com').rstrip('/')+'/objstore/api/v1/storage'
+legacy_key=None
 lock=asyncio.Lock()
+async def legacy_get(path):
+    global legacy_key
+    async with httpx.AsyncClient(timeout=30) as http:
+        async with lock:
+            if not legacy_key:
+                r=await http.post(f'{LEGACY_URL}/init',json={'emergent_key':os.environ.get('EMERGENT_LLM_KEY')});r.raise_for_status();legacy_key=r.json()['storage_key']
+        r=await http.get(f'{LEGACY_URL}/objects/{path}',headers={'X-Storage-Key':legacy_key});r.raise_for_status();return r.content
 
-async def init_storage(force=False):
-    global storage_key
-    async with lock:
-        if storage_key and not force:return storage_key
-        async with httpx.AsyncClient(timeout=30) as http:
-            r=await http.post(f'{STORAGE_URL}/init',json={'emergent_key':os.environ.get('EMERGENT_LLM_KEY')});r.raise_for_status();storage_key=r.json()['storage_key'];return storage_key
-
-async def storage_request(method,path,**kwargs):
-    key=await init_storage()
-    async with httpx.AsyncClient(timeout=90) as http:
-        headers=kwargs.pop('headers',{})
-        r=await http.request(method,f'{STORAGE_URL}/objects/{path}',headers={**headers,'X-Storage-Key':key},**kwargs)
-        if r.status_code==404:
-            key=await init_storage(True)
-            r=await http.request(method,f'{STORAGE_URL}/objects/{path}',headers={**headers,'X-Storage-Key':key},**kwargs)
-        r.raise_for_status();return r
+async def storage_request(method,path,content=None,headers=None,company_id=''):
+    if method=='PUT':
+        await db.files.replace_one({'_id':path},{'_id':path,'data':Binary(content),'content_type':(headers or {}).get('Content-Type',''),'size':len(content),'company_id':company_id,'created_at':now()},upsert=True)
+        return Stored(path)
+    doc=await db.files.find_one({'_id':path})
+    if doc: return Stored(path,bytes(doc['data']))
+    if os.environ.get('EMERGENT_LLM_KEY'):
+        try: return Stored(path,await legacy_get(path))
+        except Exception: log.exception('Arquivo %s não encontrado no MongoDB e o armazenamento antigo falhou',path); raise
+    raise FileNotFoundError(path)
 
 @router.post('/profile/avatar')
 async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('operate'))):
@@ -35,9 +66,10 @@ async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('ope
     if not data or len(data)>5*1024*1024: raise HTTPException(422,'A imagem deve ter até 5 MB')
     valid=(mime=='image/jpeg' and data.startswith(b'\xff\xd8\xff')) or (mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP')
     if not valid: raise HTTPException(422,'O conteúdo não corresponde ao formato da imagem')
-    path=f"{os.environ['STORAGE_APP_NAME']}/profiles/{p['company_id']}/{p['id']}.{ext}"
-    try: r=await storage_request('PUT',path,content=data,headers={'Content-Type':mime})
-    except Exception: raise HTTPException(503,'Armazenamento indisponível. Tente novamente.')
+    data=shrink(data,mime,AVATAR_SIDE)
+    path=f"{os.environ.get('STORAGE_APP_NAME','techservice')}/profiles/{p['company_id']}/{p['id']}.{ext}"
+    try: r=await storage_request('PUT',path,content=data,headers={'Content-Type':mime},company_id=p['company_id'])
+    except Exception: log.exception('Falha ao salvar imagem de perfil'); raise HTTPException(503,'Armazenamento indisponível. Tente novamente.')
     repo=Repo(p);version=uid()
     await repo.update('users',{'id':p['id']},{'profile_image_path':r.json()['path'],'profile_image_type':mime,'profile_image_version':version})
     if p.get('role')=='admin':
@@ -79,9 +111,10 @@ async def upload(order_id:str,file:UploadFile=File(...),p=Depends(require('opera
     if not data or len(data)>10*1024*1024:raise HTTPException(422,'A foto deve ter até 10 MB')
     valid=(mime=='image/jpeg' and data.startswith(b'\xff\xd8\xff')) or (mime=='image/png' and data.startswith(b'\x89PNG\r\n\x1a\n')) or (mime=='image/webp' and data[:4]==b'RIFF' and data[8:12]==b'WEBP')
     if not valid:raise HTTPException(422,'O conteúdo do arquivo não corresponde ao formato da imagem')
-    path=f"{os.environ['STORAGE_APP_NAME']}/uploads/{p['company_id']}/{order_id}/{uid()}.{ext}"
-    try:r=await storage_request('PUT',path,content=data,headers={'Content-Type':mime})
-    except Exception:raise HTTPException(503,'Armazenamento indisponível. A foto não foi salva; tente novamente.')
+    data=shrink(data,mime,PHOTO_SIDE)
+    path=f"{os.environ.get('STORAGE_APP_NAME','techservice')}/uploads/{p['company_id']}/{order_id}/{uid()}.{ext}"
+    try:r=await storage_request('PUT',path,content=data,headers={'Content-Type':mime},company_id=p['company_id'])
+    except Exception:log.exception('Falha ao salvar foto da OS'); raise HTTPException(503,'Armazenamento indisponível. A foto não foi salva; tente novamente.')
     record=await repo.insert('attachments',{'order_id':order_id,'storage_path':r.json()['path'],'name':(file.filename or 'foto')[:200],'content_type':mime,'size':len(data),'is_deleted':False})
     await audit(p,'attachment_added',f"Foto {record['name']} anexada",order_id);return record
 

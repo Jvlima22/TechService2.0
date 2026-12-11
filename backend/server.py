@@ -25,10 +25,6 @@ async def lifespan(app):
     await db.notifications.create_index([('company_id',1),('state',1),('next_attempt',1)])
     await db.cron_runs.create_index('run_id',unique=True)
     await db.auth_limits.create_index('expires_at',expireAfterSeconds=0)
-    try:
-        from storage import init_storage
-        await init_storage()
-    except Exception:logging.warning('Object storage unavailable at startup; will retry on upload')
     yield
     client.close()
 

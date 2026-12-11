@@ -66,7 +66,7 @@ async def custom_field(data:CustomField,p=Depends(require('settings'))):
 @router.get('/integrations')
 async def integrations(p=Depends(require('settings'))):
     from notifications import configured
-    return {'whatsapp':configured('whatsapp'),'email':configured('email'),'storage':bool(os.environ.get('EMERGENT_LLM_KEY'))}
+    return {'whatsapp':configured('whatsapp'),'email':configured('email'),'storage':True}
 
 @router.get('/payment-settings')
 async def payment_settings(p=Depends(require('settings'))):
