@@ -1,9 +1,10 @@
-import os
+import os, logging
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Response
 from gridfs.errors import NoFile
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 from core import db, Repo, require, uid, audit
 router=APIRouter(prefix='/api')
+log=logging.getLogger(__name__)
 
 # Arquivos (fotos de perfil, logo e anexos) ficam no próprio MongoDB via GridFS.
 # Antes eram enviados ao armazenamento da Emergent, cuja chave foi desativada.
@@ -22,6 +23,18 @@ async def put_object(path,data,mime):
         await bucket().delete(old._id)
     await bucket().upload_from_stream(path,data,metadata={'contentType':mime})
     return path
+
+async def remove_object(path):
+    if not path:return
+    async for old in bucket().find({'filename':path}):
+        await bucket().delete(old._id)
+
+def storage_error(e,msg):
+    # O Atlas grátis tem 512 MB; cheio, ele recusa gravações com "space quota".
+    if 'space quota' in str(e).lower():
+        return HTTPException(507,'O espaço de armazenamento do banco acabou. Remova fotos antigas ou aumente o plano do MongoDB.')
+    log.exception('Falha ao gravar arquivo')
+    return HTTPException(503,msg)
 
 async def get_object(path):
     try:
@@ -49,11 +62,15 @@ async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('ope
     ext=check_image(mime,data,'uma imagem')
     path=f"profiles/{p['company_id']}/{p['id']}.{ext}"
     try: path=await put_object(path,data,mime)
-    except Exception: raise HTTPException(503,'Armazenamento indisponível. Tente novamente.')
+    except Exception as e: raise storage_error(e,'Armazenamento indisponível. Tente novamente.')
     repo=Repo(p);version=uid()
+    previous=(await repo.one('users',{'id':p['id']},required=False) or {}).get('profile_image_path')
     await repo.update('users',{'id':p['id']},{'profile_image_path':path,'profile_image_type':mime,'profile_image_version':version})
     if p.get('role')=='admin':
         await repo.update('companies',{},{'logo_path':path,'logo_type':mime,'logo_version':version})
+    if previous and previous!=path:
+        try: await remove_object(previous)
+        except Exception: log.exception('Falha ao apagar imagem antiga')
     await audit(p,'profile_image_updated','Imagem de perfil atualizada')
     return {'ok':True,'profile_image_url':f'/api/profile/avatar?v={version}'}
 
@@ -86,7 +103,7 @@ async def upload(order_id:str,file:UploadFile=File(...),p=Depends(require('opera
     ext=check_image(mime,data,'fotos')
     path=f"uploads/{p['company_id']}/{order_id}/{uid()}.{ext}"
     try:path=await put_object(path,data,mime)
-    except Exception:raise HTTPException(503,'Armazenamento indisponível. A foto não foi salva; tente novamente.')
+    except Exception as e:raise storage_error(e,'Armazenamento indisponível. A foto não foi salva; tente novamente.')
     record=await repo.insert('attachments',{'order_id':order_id,'storage_path':path,'name':(file.filename or 'foto')[:200],'content_type':mime,'size':len(data),'is_deleted':False})
     await audit(p,'attachment_added',f"Foto {record['name']} anexada",order_id);return record
 
@@ -97,4 +114,7 @@ async def download(attachment_id:str,p=Depends(require('read'))):
 
 @router.delete('/attachments/{attachment_id}')
 async def delete(attachment_id:str,p=Depends(require('operate'))):
-    repo=Repo(p);f=await repo.one('attachments',{'id':attachment_id,'is_deleted':False});await repo.update('attachments',{'id':attachment_id},{'is_deleted':True});await audit(p,'attachment_removed',f"Foto {f['name']} removida",f['order_id']);return {'ok':True}
+    repo=Repo(p);f=await repo.one('attachments',{'id':attachment_id,'is_deleted':False});await repo.update('attachments',{'id':attachment_id},{'is_deleted':True})
+    try: await remove_object(f.get('storage_path'))
+    except Exception: log.exception('Falha ao apagar arquivo do anexo')
+    await audit(p,'attachment_removed',f"Foto {f['name']} removida",f['order_id']);return {'ok':True}
