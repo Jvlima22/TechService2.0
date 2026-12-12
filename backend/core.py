@@ -1,3 +1,4 @@
+import logging
 import os
 import uuid
 from datetime import datetime, timezone
@@ -46,7 +47,9 @@ PERMISSIONS = {
     'worker': {'notify', 'expire'},
 }
 def authorize(p, action):
-    if action not in PERMISSIONS.get(p.get('role'), set()): raise HTTPException(403, 'Você não tem permissão para esta ação')
+    if action not in PERMISSIONS.get(p.get('role'), set()):
+        logging.warning('Permissão negada: papel=%r ação=%r', p.get('role'), action)
+        raise HTTPException(403, 'Você não tem permissão para esta ação')
 
 async def principal(auth: HTTPAuthorizationCredentials = Depends(bearer)):
     if not auth: raise HTTPException(401, 'Entre na sua conta')

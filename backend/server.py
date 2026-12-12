@@ -47,6 +47,16 @@ async def auth_rate_limit(request:Request,call_next):
         if result['count']>30:return JSONResponse({'detail':'Muitas tentativas. Aguarde um minuto.'},status_code=429)
     return await call_next(request)
 
+# Registra nos logs da Vercel toda resposta de erro da API (sem corpo, token
+# ou dados do usuário), para diagnosticar falhas que o navegador só mostra
+# como um número.
+@app.middleware('http')
+async def log_api_errors(request:Request,call_next):
+    response=await call_next(request)
+    if request.url.path.startswith('/api/') and response.status_code>=400:
+        logging.warning('API %s %s -> %s',request.method,request.url.path,response.status_code)
+    return response
+
 @app.get('/api/')
 async def health():return {'status':'ok','app':'Tech Service'}
 for router in [auth_router,orders_router,data_router,notifications_router,storage_router,payment_router,webhooks_router]:app.include_router(router)
