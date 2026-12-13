@@ -4562,8 +4562,7 @@ select {
 .assistant-mic:disabled,.assistant-send:disabled{opacity:.45;cursor:not-allowed}
 @keyframes assistantPulse{0%{box-shadow:0 0 0 0 rgba(240,120,139,.55)}100%{box-shadow:0 0 0 12px rgba(240,120,139,0)}}
 @media (max-width:760px){
-  /* Afasta da barra de gestos do iPhone e da barra inferior do navegador. */
-  .assistant-fab{right:calc(16px + env(safe-area-inset-right, 0px));bottom:calc(20px + env(safe-area-inset-bottom, 0px))}
+  /* Posição do botão flutuante no celular: ver mobile.css. Aqui, o atalho do assistente no topo. */
   .notification-btn.assistant-topbar-btn{display:inline-flex;color:#fff;background:linear-gradient(135deg,var(--violet),var(--blue))}
   .assistant-panel{right:16px;left:16px;bottom:16px;width:auto;max-width:none;height:calc(100dvh - 32px)}
   .assistant-input textarea{font-size:16px}
