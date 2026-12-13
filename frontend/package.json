@@ -7,8 +7,6 @@
     "npm": ">=10"
   },
   "dependencies": {
-    "ajv": "8.20.0",
-    "ajv-keywords": "5.1.0",
     "@hookform/resolvers": "5.0.1",
     "@radix-ui/react-accordion": "1.2.8",
     "@radix-ui/react-alert-dialog": "1.1.11",
@@ -38,6 +36,9 @@
     "@radix-ui/react-toggle-group": "1.1.7",
     "@radix-ui/react-tooltip": "1.2.4",
     "@tanstack/react-query": "5.56.2",
+    "@types/qrcode": "1.5.5",
+    "ajv": "8.20.0",
+    "ajv-keywords": "5.1.0",
     "axios": "1.18.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
@@ -51,6 +52,7 @@
     "lodash": "4.18.1",
     "lucide-react": "0.516.0",
     "next-themes": "0.4.6",
+    "qrcode": "1.5.4",
     "react": "19.0.0",
     "react-day-picker": "8.10.1",
     "react-dom": "19.0.0",

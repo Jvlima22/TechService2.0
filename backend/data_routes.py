@@ -7,6 +7,7 @@ from core import db, Repo, require, audit, uid, now, order_view, public_company
 from models import ServiceInput, ClientInput, UserInput, CustomField, CompanyInput, PaymentSettingsInput, DocResponse
 from auth_routes import hash_password, public_user
 from templates import STATUSES
+import pix
 router=APIRouter(prefix='/api')
 
 @router.get('/clients',response_model=list[DocResponse])
@@ -85,6 +86,10 @@ async def update_payment_settings(data:PaymentSettingsInput,p=Depends(require('s
     repo=Repo(p)
     values=data.model_dump()
     values['gateway_api_key']=values['gateway_api_key'].strip()
+    if values['pix_key'].strip():
+        try: values['pix_key']=pix.normalize_key(values['pix_key_type'],values['pix_key'])
+        except pix.PixKeyError as e: raise HTTPException(422,str(e))
+    else: values['pix_key']=''
     company=await repo.one('companies'); previous=company.get('payment_settings',{})
     if not values['gateway_api_key']:
         values['gateway_api_key']=previous.get('gateway_api_key','')

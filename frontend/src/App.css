@@ -4622,3 +4622,13 @@ select {
 }
 .order-quick-view [data-testid="order-quick-view-title"],
 .order-quick-view [data-testid="order-quick-view-description"] { text-align: left; padding-right: 88px; }
+
+/* QR Code do Pix */
+.pix-qr { display: grid; place-items: center; border-radius: 12px; background: #fff; padding: 6px; box-sizing: content-box; }
+.pix-qr img { display: block; image-rendering: pixelated; }
+.pix-charge .pix-how { font-size: 11px; color: #9aa6bd; margin: 0; }
+.pix-charge .pix-how b { color: #d8def0; font-weight: 600; }
+.pix-details { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 4px 0; text-align: left; border: 1px solid #262b3c; border-radius: 8px; padding: 10px 12px; background: #121725; }
+.pix-details dt { font-size: 9px; color: #737f98; margin-bottom: 2px; }
+.pix-details dd { margin: 0; font-size: 11px; color: #d0d8e8; word-break: break-all; }
+@media (max-width: 760px) { .pix-details { grid-template-columns: minmax(0, 1fr); } }

@@ -6,23 +6,12 @@ from core import Repo, db, require, now, uid, audit, order_view, authorize, new_
 from models import OrderInput, OrderUpdate, QuoteInput, Transition, Decision, Payment
 from templates import template, validate_fields, status_label, STATUSES, TRANSITIONS
 import asaas
+import pix
 
 from email_templates import money
 router = APIRouter(prefix='/api')
 def rounded(value): return float(Decimal(str(value)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 def total_quote(lines): return rounded(sum(Decimal(str(l['quantity'])) * Decimal(str(l['unit_price'])) for l in lines))
-
-def pix_tlv(tag, value):
-    value=str(value); return f'{tag}{len(value):02d}{value}'
-
-def pix_payload(key, amount, merchant='TECH SERVICE', city='SAO PAULO'):
-    merchant_info=pix_tlv('00','BR.GOV.BCB.PIX')+pix_tlv('01',key)
-    payload='000201'+pix_tlv('26',merchant_info)+'520400005303986'+pix_tlv('54',f'{amount:.2f}')+'5802BR'+pix_tlv('59',merchant[:25].upper())+pix_tlv('60',city[:15].upper())+pix_tlv('62',pix_tlv('05','***'))+'6304'
-    crc=0xFFFF
-    for byte in (payload+'0000').encode('ascii'):
-        crc ^= byte << 8
-        for _ in range(8): crc=((crc<<1)^0x1021)&0xFFFF if crc&0x8000 else (crc<<1)&0xFFFF
-    return payload[:-4]+f'{crc:04X}'
 
 async def commit(repo, order, values):
     values.update({'version':order['version']+1,'updated_at':now()})
@@ -165,11 +154,16 @@ async def payment(order_id:str,data:Payment,tasks:BackgroundTasks,p=Depends(requ
 async def pix_charge(order_id:str,p=Depends(require('finance'))):
     repo=Repo(p); order=await repo.one('orders',{'id':order_id}); company=await repo.one('companies')
     if order['status'] in ['cancelled','rejected','open','diagnosis','awaiting']: raise HTTPException(409,'A ordem precisa estar aprovada para gerar cobrança')
-    settings=company.get('payment_settings',{}); key=settings.get('pix_key','')
-    if not key: raise HTTPException(422,'Cadastre uma chave Pix em Configurações > Recebimentos')
+    settings=company.get('payment_settings',{})
+    try: key=pix.normalize_key(settings.get('pix_key_type','cpf_cnpj'),settings.get('pix_key',''))
+    except pix.PixKeyError as e: raise HTTPException(422,str(e))
     amount=rounded(order['total']-order.get('paid',0))
     if amount<=0: raise HTTPException(409,'Esta ordem já está paga')
-    return {'order_id':order_id,'number':order['number'],'amount':amount,'pix_key':key,'copy_paste':pix_payload(key,amount,company.get('name','TECH SERVICE')),'mode':'direct'}
+    merchant=company.get('name') or 'TECH SERVICE'
+    txid=f"OS{order['number']}"
+    description=f"OS {order['number']} {order.get('item','')}"
+    code=pix.payload(key,amount,merchant,txid=txid,description=description)
+    return {'order_id':order_id,'number':order['number'],'amount':amount,'pix_key':key,'merchant':pix.ascii_text(merchant,25).upper(),'txid':txid,'description':pix.ascii_text(description,99),'copy_paste':code,'mode':'direct'}
 
 async def resolve_public(token):
     if not token or len(token)>100: raise HTTPException(404,'Link inválido')
