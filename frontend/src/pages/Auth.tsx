@@ -156,7 +156,7 @@ function ResetView({ token }: { token: string }) {
       </div>
       <form onSubmit={submit}>
         <Field label="Nova senha" id="reset-password" name="password" type="password" minLength={8} maxLength={64} required placeholder="Pelo menos 8 caracteres" autoComplete="new-password" />
-        <Field label="Confirmar nova senha" id="reset-confirm" name="confirm" type="password" minLength={8} maxLength={64} required placeholder="Repita a senha" autoComplete="new-password" />
+        <Field label="Confirmar nova senha" id="reset-confirm" name="confirm" type="password" noReveal minLength={8} maxLength={64} required placeholder="Repita a senha" autoComplete="new-password" />
         {error && <div className="error-alert" data-testid="reset-error">{error}</div>}
         <Btn testId="reset-submit" type="submit" disabled={busy}>
           {busy ? 'Salvando...' : 'Salvar nova senha'}

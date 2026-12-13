@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {Loader2, Plus, Search, ArrowUpRight, Inbox} from 'lucide-react';
+import {Loader2, Plus, Search, ArrowUpRight, Inbox, Eye, EyeOff} from 'lucide-react';
 import {Button} from './ui/button';
 import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription} from './ui/dialog';
 import {api,statuses, initials} from '../lib/api';
@@ -129,10 +129,36 @@ export const Modal = ({open, onClose, title, children, id = 'form-modal', descri
   </TypedDialog>
 );
 
-export const Field = ({label, id, children, ...props}: any) => (
+// Campo de senha com botão de olho para mostrar ou esconder o que foi digitado.
+const PasswordInput = ({id, ...props}: any) => {
+  const [visible, setVisible] = useState(false);
+  return (
+    <span className="password-input">
+      <input id={id} data-testid={id} {...props} type={visible ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="password-toggle"
+        data-testid={`${id}-toggle`}
+        aria-label={visible ? 'Esconder senha' : 'Mostrar senha'}
+        aria-pressed={visible}
+        aria-controls={id}
+        title={visible ? 'Esconder senha' : 'Mostrar senha'}
+        onClick={e => { e.preventDefault(); setVisible(v => !v); }}
+      >
+        {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </span>
+  );
+};
+
+// Todo campo type="password" ganha o olho. Use noReveal para não mostrar o
+// botão (ex.: "Confirmar senha").
+export const Field = ({label, id, children, noReveal, ...props}: any) => (
   <label className="field" htmlFor={id}>
     <span data-testid={`${id}-label`}>{label}</span>
-    {children || <input id={id} data-testid={id} {...props} />}
+    {children || (props.type === 'password' && !noReveal
+      ? <PasswordInput id={id} {...props} />
+      : <input id={id} data-testid={id} {...props} />)}
   </label>
 );
 
