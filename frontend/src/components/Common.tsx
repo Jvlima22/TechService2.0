@@ -3,6 +3,7 @@ import {Loader2, Plus, Search, ArrowUpRight, Inbox, Eye, EyeOff} from 'lucide-re
 import {Button} from './ui/button';
 import {Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription} from './ui/dialog';
 import {api,statuses, initials} from '../lib/api';
+import {removeLightBackground} from '../lib/image';
 import {useSession} from '../lib/session';
 
 // The dialog primitives are implemented in JavaScript. Casting the wrappers here
@@ -62,11 +63,27 @@ const useProtectedImage = (endpoint:string, key:string) => {
   return src;
 };
 
-// Logo da empresa na barra lateral; sem logo enviado, mostra as iniciais do nome.
+// Uma conversão por imagem, compartilhada entre as telas que mostram o logo.
+const cleanLogos: Record<string,Promise<string>> = {};
+const useLogoWithoutBackground = (raw:string) => {
+  const [src,setSrc]=useState('');
+  useEffect(()=>{
+    if (!raw) { setSrc(''); return; }
+    let active = true;
+    cleanLogos[raw] = cleanLogos[raw] || removeLightBackground(raw).catch(()=>raw);
+    cleanLogos[raw].then(url=>{ if (active) setSrc(url); });
+    return ()=>{ active = false; };
+  },[raw]);
+  return src;
+};
+
+// Logo da empresa na barra lateral, sem moldura e sem o fundo branco do arquivo;
+// sem logo enviado, mostra as iniciais do nome.
 export const CompanyLogo = ({className = 'company-avatar'}: any) => {
   const {session} = useSession();
   const company = session?.company || {};
-  const src = useProtectedImage('/company/logo', company.logo_url ? `${company.id}:${company.logo_url}` : '');
+  const raw = useProtectedImage('/company/logo', company.logo_url ? `${company.id}:${company.logo_url}` : '');
+  const src = useLogoWithoutBackground(raw);
   return src
     ? <img src={src} className={`${className} has-logo`} alt={`Logo de ${company.name}`} data-testid="company-logo"/>
     : <span className={`${className} company-initials`} data-testid="company-logo-initials">{initials(company.name)}</span>;

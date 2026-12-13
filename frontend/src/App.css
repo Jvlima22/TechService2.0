@@ -4519,7 +4519,7 @@ select {
 .file-upload-label input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .file-upload-label{position:relative;cursor:pointer}
 /* Logo da empresa na barra lateral */
-.company-avatar.has-logo{object-fit:cover;padding:0}
+.company-avatar.has-logo{object-fit:contain;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
 
 /* Assistente de voz */
 .assistant-fab{position:fixed;right:24px;bottom:24px;z-index:45;width:54px;height:54px;border-radius:50%;border:0;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--violet),var(--blue));box-shadow:0 10px 30px rgba(99,112,244,.45);cursor:pointer;transition:transform .15s ease}
