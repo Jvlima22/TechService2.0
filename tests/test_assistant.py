@@ -5,6 +5,7 @@ Rodam sem MongoDB real (mongomock-motor) e sem chamar a API do Claude (cliente s
     pytest tests/test_assistant.py
 """
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -175,8 +176,11 @@ class FakeClaude:
 
 def block(**kw): return SimpleNamespace(**kw)
 
-def test_command_loop_returns_reply_and_pending_action(monkeypatch, database):
-    os.environ['ANTHROPIC_API_KEY'] = 'test'
+@pytest.fixture
+def claude_only(monkeypatch):
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'test'); monkeypatch.delenv('GEMINI_API_KEY', raising=False); monkeypatch.delenv('ASSISTANT_PROVIDER', raising=False)
+
+def test_command_loop_returns_reply_and_pending_action(monkeypatch, database, claude_only):
     fake = FakeClaude(
         SimpleNamespace(stop_reason='tool_use', content=[block(type='tool_use', id='t1', name='buscar_clientes', input={'termo': 'maria'})]),
         SimpleNamespace(stop_reason='tool_use', content=[block(type='tool_use', id='t2', name='editar_cliente', input={'client_id': 'maria', 'phone': '11 90000-1111'})]),
@@ -189,8 +193,7 @@ def test_command_loop_returns_reply_and_pending_action(monkeypatch, database):
     assert 'Maria Souza' in fake.calls[1]['messages'][-1]['content'][0]['content']
     assert run(database.clients.find_one({'id': 'maria'}))['phone'] == '11999990000'  # nada muda sem confirmar
 
-def test_command_reports_forbidden_tool_to_claude(monkeypatch):
-    os.environ['ANTHROPIC_API_KEY'] = 'test'
+def test_command_reports_forbidden_tool_to_claude(monkeypatch, claude_only):
     fake = FakeClaude(
         SimpleNamespace(stop_reason='tool_use', content=[block(type='tool_use', id='t1', name='excluir_cliente', input={'client_id': 'maria'})]),
         SimpleNamespace(stop_reason='end_turn', content=[block(type='text', text='Só administradores podem excluir clientes.')]),
@@ -208,7 +211,55 @@ def test_daily_limit(monkeypatch):
     assert e.value.status_code == 429
     run(assistant.consume_quota(ADMIN_B))  # outra empresa tem a própria cota
 
-def test_missing_key_gives_clear_error(monkeypatch):
-    monkeypatch.delenv('ANTHROPIC_API_KEY', raising=False)
-    with pytest.raises(HTTPException) as e: assistant.anthropic_client()
-    assert e.value.status_code == 503
+def test_provider_choice(monkeypatch):
+    for k in ('ANTHROPIC_API_KEY', 'GEMINI_API_KEY', 'ASSISTANT_PROVIDER'): monkeypatch.delenv(k, raising=False)
+    with pytest.raises(HTTPException) as e: assistant.pick_provider({})
+    assert e.value.status_code == 503 and 'GEMINI_API_KEY' in e.value.detail
+    monkeypatch.setenv('GEMINI_API_KEY', 'g')
+    assert assistant.pick_provider({}) == 'gemini'  # só a chave gratuita
+    monkeypatch.setenv('ANTHROPIC_API_KEY', 'a')
+    assert assistant.pick_provider({}) == 'claude'
+    assert assistant.pick_provider({'demo': True}) == 'gemini'  # demonstração usa o gratuito
+    monkeypatch.setenv('ASSISTANT_PROVIDER', 'gemini')
+    assert assistant.pick_provider({}) == 'gemini'
+    monkeypatch.setenv('ASSISTANT_PROVIDER', 'claude'); monkeypatch.delenv('ANTHROPIC_API_KEY')
+    with pytest.raises(HTTPException): assistant.pick_provider({})  # forçado sem chave não cai para outro
+
+def test_gemini_tools_use_supported_schema():
+    declarations = {d['name']: d for d in assistant.GEMINI_TOOLS[0]['functionDeclarations']}
+    assert 'parameters' not in declarations['listar_equipe']
+    assert 'additionalProperties' not in json.dumps(assistant.GEMINI_TOOLS)
+    assert declarations['criar_ordem']['parameters']['required'] == ['client_id', 'item', 'problem']
+
+def test_gemini_loop(monkeypatch, database):
+    monkeypatch.setenv('GEMINI_API_KEY', 'g'); monkeypatch.setenv('ASSISTANT_PROVIDER', 'gemini')
+    model_turn = {'role': 'model', 'parts': [{'functionCall': {'id': 'c1', 'name': 'buscar_clientes', 'args': {'termo': 'maria'}}, 'thoughtSignature': 'sig'}]}
+    replies = [
+        {'candidates': [{'content': model_turn}]},
+        {'candidates': [{'content': {'role': 'model', 'parts': [{'functionCall': {'id': 'c2', 'name': 'criar_ordem', 'args': {'client_id': 'maria', 'item': 'Notebook', 'problem': 'Tela quebrada'}}}]}}]},
+        {'candidates': [{'content': {'role': 'model', 'parts': [{'text': 'pensando', 'thought': True}, {'text': 'Preparei a OS da Maria. Confirme abaixo.'}]}}]},
+    ]
+    bodies = []
+    async def fake_generate(body): bodies.append(json.loads(json.dumps(body))); return replies.pop(0)
+    monkeypatch.setattr(assistant, 'gemini_generate', fake_generate)
+    result = run(assistant.command(AssistantCommand(messages=[{'role': 'user', 'content': 'abre uma OS pra maria, notebook com tela quebrada'}]), TECH))
+    assert result['provider'] == 'gemini' and result['reply'] == 'Preparei a OS da Maria. Confirme abaixo.'
+    assert result['actions'][0]['kind'] == 'create_order'
+    second = bodies[1]['contents']
+    assert second[1] == model_turn  # turno do modelo devolvido sem alteração
+    answer = second[2]['parts'][0]['functionResponse']
+    assert second[2]['role'] == 'user' and answer['id'] == 'c1' and answer['response']['clientes'][0]['nome'] == 'Maria Souza'
+    assert run(database.orders.count_documents({})) == 0  # nada muda sem confirmar
+
+def test_gemini_rate_limit_message(monkeypatch):
+    monkeypatch.setenv('GEMINI_API_KEY', 'g')
+    class Response:
+        status_code = 429; text = 'quota'
+    class Client:
+        def __init__(self, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, *a, **kw): return Response()
+    monkeypatch.setattr(assistant.httpx, 'AsyncClient', Client)
+    with pytest.raises(HTTPException) as e: run(assistant.gemini_generate({}))
+    assert e.value.status_code == 429 and 'gratuito' in e.value.detail

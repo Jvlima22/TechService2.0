@@ -1,6 +1,6 @@
-"""Assistente de comandos (voz ou texto) com Claude.
+"""Assistente de comandos (voz ou texto) com Claude ou Google Gemini (plano gratuito).
 
-O Claude só consulta dados e PROPÕE alterações. Cada proposta vira um token assinado que o
+O modelo só consulta dados e PROPÕE alterações. Cada proposta vira um token assinado que o
 usuário confirma na tela; só então /assistant/execute chama as mesmas rotas que a interface usa,
 com as permissões e o escopo da empresa do usuário logado.
 """
@@ -8,6 +8,7 @@ import json
 import logging
 import os
 from datetime import datetime, timezone, timedelta
+import httpx
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from pydantic import ValidationError
@@ -20,14 +21,28 @@ import orders as order_routes
 
 router = APIRouter(prefix='/api')
 MODEL = os.environ.get('ASSISTANT_MODEL', 'claude-haiku-4-5')
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.1-flash-lite')
+GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 DAILY_LIMIT = int(os.environ.get('ASSISTANT_DAILY_LIMIT', '200'))
 ACTION_TTL = timedelta(minutes=10)
+MAX_STEPS = 6
 PRIORITIES = {'normal': 'Normal', 'high': 'Alta', 'urgent': 'Urgente'}
+BUSY = 'O assistente está ocupado. Tente de novo em alguns segundos.'
+FAILED = 'O assistente não respondeu. Tente novamente.'
 _client = None
+
+def pick_provider(company):
+    """ASSISTANT_PROVIDER força um provedor. Sem ele: empresa demo usa o Gemini gratuito e as
+    demais usam o Claude; se só uma chave existir, usa essa."""
+    keys = {'claude': bool(os.environ.get('ANTHROPIC_API_KEY')), 'gemini': bool(os.environ.get('GEMINI_API_KEY'))}
+    forced = os.environ.get('ASSISTANT_PROVIDER', '').strip().lower()
+    order = [forced] if forced in keys else ['gemini', 'claude'] if company.get('demo') else ['claude', 'gemini']
+    for name in order:
+        if keys[name]: return name
+    raise HTTPException(503, 'Assistente não configurado. Defina GEMINI_API_KEY (gratuito) ou ANTHROPIC_API_KEY no servidor.')
 
 def anthropic_client():
     global _client
-    if not os.environ.get('ANTHROPIC_API_KEY'): raise HTTPException(503, 'Assistente não configurado. Defina ANTHROPIC_API_KEY no servidor.')
     if _client is None:
         import anthropic
         _client = anthropic.AsyncAnthropic(timeout=45.0, max_retries=1)
@@ -149,37 +164,82 @@ async def run_tool(name, args, p, repo, company, actions):
         return propose(p, actions, 'delete_order', {'order_id': order['id']}, f"Excluir OS #{order['number']} ({order['client_name']})", [f"Item: {order['item']}", 'Esta ação remove a OS da lista e do painel.'], danger=True)
     return {'erro': f'Ferramenta desconhecida: {name}'}
 
-@router.post('/assistant/command')
-async def command(data: AssistantCommand, p=Depends(require('read'))):
+async def run_claude(system, messages, handle):
     import anthropic
     client = anthropic_client()
-    await consume_quota(p)
-    repo = Repo(p); company = await repo.one('companies')
-    system = system_prompt(p, company)
-    messages = [m.model_dump() for m in data.messages]
-    actions = []
+    messages = list(messages)
     try:
-        for _ in range(6):
+        for _ in range(MAX_STEPS):
             response = await client.messages.create(model=MODEL, max_tokens=1024, system=system, tools=TOOLS, messages=messages)
             messages.append({'role': 'assistant', 'content': response.content})
             if response.stop_reason != 'tool_use': break
             results = []
             for block in response.content:
                 if block.type != 'tool_use': continue
-                try:
-                    out, is_error = await run_tool(block.name, block.input or {}, p, repo, company, actions), False
-                except HTTPException as e: out, is_error = {'erro': e.detail}, True
-                except ValidationError as e: out, is_error = {'erro': validation_message(e)}, True
+                out, is_error = await handle(block.name, block.input or {})
                 results.append({'type': 'tool_result', 'tool_use_id': block.id, 'content': json.dumps(out, ensure_ascii=False), 'is_error': is_error})
             messages.append({'role': 'user', 'content': results})
-    except anthropic.RateLimitError: raise HTTPException(429, 'O assistente está ocupado. Tente de novo em alguns segundos.')
+    except anthropic.RateLimitError: raise HTTPException(429, BUSY)
     except anthropic.APIError as e:
-        logging.warning('Assistant API error: %s', e)
-        raise HTTPException(502, 'O assistente não respondeu. Tente novamente.')
-    reply = ''.join(b.text for b in response.content if b.type == 'text').strip()
-    if response.stop_reason == 'refusal': reply = 'Não posso ajudar com esse pedido.'
+        logging.warning('Assistant Claude error: %s', e)
+        raise HTTPException(502, FAILED)
+    if response.stop_reason == 'refusal': return 'Não posso ajudar com esse pedido.'
+    return ''.join(b.text for b in response.content if b.type == 'text')
+
+def gemini_schema(schema):
+    # O Gemini aceita um subconjunto do JSON Schema; additionalProperties fica de fora.
+    if isinstance(schema, dict): return {k: gemini_schema(v) for k, v in schema.items() if k != 'additionalProperties'}
+    return schema
+
+GEMINI_TOOLS = [{'functionDeclarations': [{'name': t['name'], 'description': t['description'], **({'parameters': gemini_schema(t['input_schema'])} if t['input_schema']['properties'] else {})} for t in TOOLS]}]
+
+async def gemini_generate(body):
+    async with httpx.AsyncClient(timeout=45.0) as http:
+        r = await http.post(GEMINI_URL.format(model=GEMINI_MODEL), headers={'x-goog-api-key': os.environ['GEMINI_API_KEY']}, json=body)
+    if r.status_code == 429: raise HTTPException(429, 'Limite gratuito do assistente atingido no momento. Tente de novo em alguns minutos.')
+    if r.status_code >= 400:
+        logging.warning('Assistant Gemini error %s: %s', r.status_code, r.text[:500])
+        raise HTTPException(502, FAILED)
+    return r.json()
+
+async def run_gemini(system, messages, handle):
+    contents = [{'role': 'model' if m['role'] == 'assistant' else 'user', 'parts': [{'text': m['content']}]} for m in messages]
+    text = ''
+    try:
+        for _ in range(MAX_STEPS):
+            data = await gemini_generate({'systemInstruction': {'parts': [{'text': system}]}, 'contents': contents, 'tools': GEMINI_TOOLS, 'generationConfig': {'maxOutputTokens': 2048}})
+            content = ((data.get('candidates') or [{}])[0].get('content')) or {'role': 'model', 'parts': []}
+            parts = content.get('parts', [])
+            text = ''.join(part.get('text', '') for part in parts if not part.get('thought'))
+            calls = [part['functionCall'] for part in parts if 'functionCall' in part]
+            if not calls: break
+            contents.append(content)  # turno do modelo sem alteração (inclui thoughtSignature)
+            responses = []
+            for call in calls:
+                out, _ = await handle(call['name'], call.get('args') or {})
+                reply = {'name': call['name'], 'response': out}
+                if call.get('id'): reply['id'] = call['id']
+                responses.append({'functionResponse': reply})
+            contents.append({'role': 'user', 'parts': responses})
+    except httpx.HTTPError as e:
+        logging.warning('Assistant Gemini connection error: %s', e)
+        raise HTTPException(502, FAILED)
+    return text
+
+@router.post('/assistant/command')
+async def command(data: AssistantCommand, p=Depends(require('read'))):
+    repo = Repo(p); company = await repo.one('companies')
+    provider = pick_provider(company)
+    await consume_quota(p)
+    actions = []
+    async def handle(name, args):
+        try: return await run_tool(name, args, p, repo, company, actions), False
+        except HTTPException as e: return {'erro': e.detail}, True
+        except ValidationError as e: return {'erro': validation_message(e)}, True
+    run = run_gemini if provider == 'gemini' else run_claude
+    reply = (await run(system_prompt(p, company), [m.model_dump() for m in data.messages], handle)).strip()
     if not reply: reply = 'Confira a ação abaixo e confirme.' if actions else 'Não entendi. Pode repetir de outro jeito?'
-    return {'reply': reply, 'actions': actions}
+    return {'reply': reply, 'actions': actions, 'provider': provider}
 
 EXECUTE = {
     'create_client': ('operate', lambda a, p, t: data_routes.create_client(ClientInput(**a), p), 'Cliente cadastrado'),

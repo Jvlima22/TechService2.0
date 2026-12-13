@@ -68,12 +68,15 @@ As variáveis de ambiente de produção devem ser configuradas no projeto `techs
 
 ## Assistente de voz (Claude)
 
-O botão de microfone no canto da tela aceita comandos falados ou digitados ("cadastre a cliente Maria, telefone...", "abra uma OS para a Maria", "mude a OS 12 para em execução"). A voz é transcrita pelo próprio navegador (Chrome, Edge, Safari) em pt-BR; o texto vai para `POST /api/assistant/command` (`backend/assistant.py`), que usa o Claude para consultar e **preparar** a ação. Nada é alterado até o usuário tocar em **Confirmar**, que chama `POST /api/assistant/execute` com as mesmas regras e permissões das telas. Excluir cliente ou OS é só para administradores; técnicos podem cadastrar, editar e mudar status.
+O botão de microfone no canto da tela aceita comandos falados ou digitados ("cadastre a cliente Maria, telefone...", "abra uma OS para a Maria", "mude a OS 12 para em execução"). A voz é transcrita pelo próprio navegador (Chrome, Edge, Safari) em pt-BR; o texto vai para `POST /api/assistant/command` (`backend/assistant.py`), que usa o Claude ou o Google Gemini para consultar e **preparar** a ação. Nada é alterado até o usuário tocar em **Confirmar**, que chama `POST /api/assistant/execute` com as mesmas regras e permissões das telas. Excluir cliente ou OS é só para administradores; técnicos podem cadastrar, editar e mudar status.
 
 Variáveis (backend):
 
-- `ANTHROPIC_API_KEY`: obrigatória. Sem ela o assistente responde que não está configurado.
-- `ASSISTANT_MODEL`: padrão `claude-haiku-4-5` (o modelo mais barato).
+- `GEMINI_API_KEY`: opção **gratuita** (crie em aistudio.google.com). Modelo em `GEMINI_MODEL`, padrão `gemini-3.1-flash-lite`. O plano gratuito tem limite de requisições por minuto e por dia (veja no painel do AI Studio) e o Google pode usar os dados enviados para melhorar os produtos dele. Como o assistente envia nome, telefone e documento de clientes, avalie isso frente à LGPD antes de usar com dados reais.
+- `ANTHROPIC_API_KEY`: opção paga com o Claude (`ASSISTANT_MODEL`, padrão `claude-haiku-4-5`, o mais barato). Os dados não são usados para treino.
+- `ASSISTANT_PROVIDER`: vazio escolhe sozinho (empresas de demonstração usam o Gemini e as demais o Claude; se só houver uma chave, usa essa). Use `gemini` ou `claude` para forçar.
 - `ASSISTANT_DAILY_LIMIT`: comandos por empresa por dia, padrão `200`.
+
+Pelo menos uma das chaves é obrigatória; sem nenhuma o assistente responde que não está configurado.
 
 Registros excluídos (pela tela ou pelo assistente) ficam guardados na coleção `deleted_records`. Testes: `pip install mongomock-motor pytest` e `pytest tests/test_assistant.py`.
