@@ -30,15 +30,32 @@ export async function shrinkImage(file: File, maxSide: number): Promise<File> {
   return new File([blob], name, { type });
 }
 
-// Logo enviado com fundo branco (ou quase branco) aparece como um quadrado claro na
-// barra escura. Aqui o fundo é apagado só para exibir: parte das bordas da imagem e
-// some com o branco ligado a elas, sem mexer no branco cercado pelo desenho. Depois
-// corta as sobras transparentes para o logo ocupar o espaço todo. O arquivo salvo não muda.
-const isBackground = (d: Uint8ClampedArray, i: number) => {
-  if (d[i + 3] < 16) return true;
-  const lo = Math.min(d[i], d[i + 1], d[i + 2]);
-  const hi = Math.max(d[i], d[i + 1], d[i + 2]);
-  return lo >= 225 && hi - lo <= 25;
+// Logo enviado com fundo de cor sólida (branco, cinza, azul-claro...) aparece como um
+// quadrado na barra escura. Aqui o fundo é apagado só para exibir: a cor do fundo é a
+// que domina a borda da imagem, e some tudo dessa cor que estiver ligado à borda. O que
+// fica cercado pelo desenho (como o branco dentro de um logo) não é tocado. Depois corta
+// as sobras transparentes para o logo ocupar o espaço todo. O arquivo salvo não muda.
+const TOLERANCE = 48;   // distância de cor (RGB) ainda considerada fundo
+const FEATHER = 110;    // até aqui, a borda do desenho fica semitransparente
+
+const borderColor = (d: Uint8ClampedArray, w: number, h: number) => {
+  // Cor mais comum na borda (em faixas de 8 níveis), ignorando o que já é transparente.
+  const counts = new Map<number, {n: number; r: number; g: number; b: number}>();
+  let total = 0;
+  const add = (x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    if (d[i + 3] < 16) return;
+    total++;
+    const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+    const c = counts.get(k) || {n: 0, r: 0, g: 0, b: 0};
+    c.n++; c.r += d[i]; c.g += d[i + 1]; c.b += d[i + 2];
+    counts.set(k, c);
+  };
+  for (let x = 0; x < w; x++) { add(x, 0); add(x, h - 1); }
+  for (let y = 1; y < h - 1; y++) { add(0, y); add(w - 1, y); }
+  let best: any = null;
+  counts.forEach(c => { if (!best || c.n > best.n) best = c; });
+  return {total, color: best ? [best.r / best.n, best.g / best.n, best.b / best.n] : null};
 };
 
 export async function removeLightBackground(src: string, maxSide = 256): Promise<string> {
@@ -55,11 +72,25 @@ export async function removeLightBackground(src: string, maxSide = 256): Promise
   ctx.drawImage(img, 0, 0, w, h);
   const data = ctx.getImageData(0, 0, w, h);
   const d = data.data;
+  const {total, color} = borderColor(d, w, h);
+  const dist = (i: number) => color
+    ? Math.hypot(d[i] - color[0], d[i + 1] - color[1], d[i + 2] - color[2])
+    : Infinity;
+  // Se a borda não tem uma cor dominante, o desenho encosta nas bordas: não há fundo
+  // para tirar (só o que já for transparente).
+  if (color) {
+    let similar = 0, seen = 0;
+    const check = (x: number, y: number) => { const i = (y * w + x) * 4; if (d[i + 3] >= 16) { seen++; if (dist(i) <= TOLERANCE) similar++; } };
+    for (let x = 0; x < w; x++) { check(x, 0); check(x, h - 1); }
+    for (let y = 1; y < h - 1; y++) { check(0, y); check(w - 1, y); }
+    if (seen && similar / seen < 0.6) return src;
+  }
+  const isBackground = (i: number) => d[i + 3] < 16 || dist(i) <= TOLERANCE;
   const removed = new Uint8Array(w * h);
   const stack: number[] = [];
   const push = (x: number, y: number) => {
     const p = y * w + x;
-    if (!removed[p] && isBackground(d, p * 4)) { removed[p] = 1; stack.push(p); }
+    if (!removed[p] && isBackground(p * 4)) { removed[p] = 1; stack.push(p); }
   };
   for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); }
   for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
@@ -73,15 +104,16 @@ export async function removeLightBackground(src: string, maxSide = 256): Promise
     if (y > 0) push(x, y - 1);
     if (y < h - 1) push(x, y + 1);
   }
+  if (!total && !count) return src;
   if (count === w * h) return src;
   for (let p = 0; p < w * h; p++) {
     if (removed[p]) { d[p * 4 + 3] = 0; continue; }
-    // Borda do desenho em tom claro: transparência parcial para não ficar um contorno branco.
+    // Contorno do desenho misturado com o fundo: transparência parcial, sem halo.
     const x = p % w, y = (p - x) / w;
     const nearRemoved = (x > 0 && removed[p - 1]) || (x < w - 1 && removed[p + 1]) || (y > 0 && removed[p - w]) || (y < h - 1 && removed[p + w]);
-    if (!nearRemoved) continue;
-    const lo = Math.min(d[p * 4], d[p * 4 + 1], d[p * 4 + 2]);
-    if (lo > 160) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * (255 - lo) / 95);
+    if (!nearRemoved || !color) continue;
+    const k = dist(p * 4);
+    if (k < FEATHER) d[p * 4 + 3] = Math.round(d[p * 4 + 3] * (k - TOLERANCE) / (FEATHER - TOLERANCE));
   }
   let minX = w, minY = h, maxX = -1, maxY = -1;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
