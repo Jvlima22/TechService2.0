@@ -140,6 +140,22 @@
   .back-link { margin-bottom: 4px; }
   [data-testid="auth-toggle"] { padding: 0 6px; min-width: 44px; justify-content: center; }
 
+  /* Painel: o período vira só um ícone de calendário, ao lado do botão
+     "Nova ordem de serviço". O select nativo fica invisível por cima do ícone,
+     então o toque abre o seletor do próprio celular. */
+  .page-actions:has(.period-icon) { flex-wrap: nowrap; align-items: stretch; gap: 8px; }
+  .page-actions:has(.period-icon) .btn { flex: 1; margin-left: 0; justify-content: center; }
+  .period-select.period-icon {
+    position: relative; flex: 0 0 44px; width: 44px; height: 44px;
+    padding: 0; gap: 0; justify-content: center; border-radius: 8px; color: #c9d2e6;
+  }
+  .period-select.period-icon svg { width: 19px; height: 19px; }
+  .period-select.period-icon select {
+    position: absolute; inset: 0; width: 100%; height: 100%; max-width: none;
+    opacity: 0; cursor: pointer; font-size: 16px;
+  }
+  .period-select.period-icon:focus-within { outline: 2px solid #8170f4; outline-offset: 2px; }
+
   .eyebrow { font-size: 11px; }
   .page-head p { font-size: 13px; }
   .main-footer { font-size: 11px; flex-wrap: wrap; gap: 6px; }

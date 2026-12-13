@@ -2774,16 +2774,23 @@ select {
   border-color: #38cf9b;
   background: linear-gradient(180deg, #121d23 0%, #121622 100%);
 }
-/* Selos do card empilhados num só contêiner: nunca se sobrepõem,
-   seja qual for a altura ou o texto de cada um. */
+/* Linha do ícone: ícone à esquerda, selos empilhados à direita. Os selos
+   ocupam espaço no layout, então nunca cobrem o ícone, o título ou um ao outro. */
+.plan-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.plan-top .plan-icon-wrap { flex-shrink: 0; }
 .plan-badges {
-  position: absolute;
-  top: 16px;
-  right: 16px;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+  min-width: 0;
+  text-align: right;
 }
 .plan-badge {
   background: linear-gradient(135deg, #8170f4, #638aff);
