@@ -234,8 +234,12 @@ export default function Plans() {
                 style={{ '--plan-color': plan.highlightColor } as React.CSSProperties}
                 data-testid={`plan-card-${plan.id}`}
               >
-                {plan.badge && <span className="plan-badge">{plan.badge}</span>}
-                {isCurrent && <span className="plan-current-badge">Seu Plano</span>}
+                {(plan.badge || isCurrent) && (
+                  <div className="plan-badges">
+                    {plan.badge && <span className="plan-badge">{plan.badge}</span>}
+                    {isCurrent && <span className="plan-current-badge">Seu Plano</span>}
+                  </div>
+                )}
 
                 <div className="plan-header">
                   <div className="plan-icon-wrap" style={{ background: `${plan.highlightColor}18`, color: plan.highlightColor }}>

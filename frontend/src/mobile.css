@@ -374,7 +374,6 @@
   .plan-card.popular { order: -1; }
   .plan-card:hover { transform: none; }
   .plan-badge, .plan-current-badge { font-size: 11px; }
-  .plan-card.popular.current .plan-current-badge { top: 46px; }
   .billing-note { font-size: 12px; }
 
   /* Comparativo: cada recurso vira um bloco com os três planos lado a lado. */

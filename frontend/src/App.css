@@ -2774,10 +2774,18 @@ select {
   border-color: #38cf9b;
   background: linear-gradient(180deg, #121d23 0%, #121622 100%);
 }
-.plan-badge {
+/* Selos do card empilhados num só contêiner: nunca se sobrepõem,
+   seja qual for a altura ou o texto de cada um. */
+.plan-badges {
   position: absolute;
   top: 16px;
   right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.plan-badge {
   background: linear-gradient(135deg, #8170f4, #638aff);
   color: #fff;
   font-size: 9px;
@@ -2788,9 +2796,6 @@ select {
   letter-spacing: 0.5px;
 }
 .plan-current-badge {
-  position: absolute;
-  top: 16px;
-  right: 16px;
   background: #38cf9b22;
   color: #38cf9b;
   border: 1px solid #38cf9b55;
@@ -2800,9 +2805,6 @@ select {
   border-radius: 12px;
   text-transform: uppercase;
 }
-/* Plano que é o mais popular e também o atual: o selo "Seu plano" desce
-   para baixo do "Mais popular" em vez de ficar por cima dele. */
-.plan-card.popular.current .plan-current-badge { top: 42px; }
 .plan-header {
   display: flex;
   flex-direction: column;
