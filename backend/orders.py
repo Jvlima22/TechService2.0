@@ -209,6 +209,13 @@ async def public_order(token:str):
     p,repo,order=await resolve_public(token); company=await repo.one('companies')
     return {'company_name':company['name'],'number':order['number'],'item':order['item'],'problem':order['problem'],'diagnosis':order['diagnosis'],'quote':order['quote'],'total':order['total'],'status':order['status'],'expires':order['approval_expires'],'decision':order.get('approval_decision'),'online_payment':asaas.company_client(company) is not None}
 
+@router.get('/public/orders/{token}/explanation')
+async def public_explanation(token:str):
+    """Explicação em linguagem simples, carregada à parte para não atrasar a página. null quando a OS está no grupo de controle do teste A/B ou a IA está desligada."""
+    import ai
+    p,repo,order=await resolve_public(token); company=await repo.one('companies')
+    return {'explanation':await ai.customer_explanation(repo,company,order)}
+
 @router.post('/public/orders/{token}/decision')
 async def public_decision(token:str,data:Decision,tasks:BackgroundTasks):
     p,repo,order=await resolve_public(token)

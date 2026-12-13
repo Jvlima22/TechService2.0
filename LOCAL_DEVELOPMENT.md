@@ -90,3 +90,22 @@ python -m pytest
 ```
 
 Os testes usam um MongoDB em memória e não chamam serviços externos. Veja também `docs/IMPLANTACAO-FASES-0-1.md`.
+
+## Modo demonstração (sem banco e sem Vercel)
+
+Para testar o sistema sem configurar nada, com dados de exemplo em memória:
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+python backend/scripts/demo_local.py
+```
+
+Abre `http://localhost:8000`. Login: `demo@exemplo.com.br`, senha `demo12345`.
+
+- Use Python 3.12: a versão do `pymongo` fixada no projeto não tem pacote pronto para 3.13 no Windows.
+- Precisa do Node 18 ou mais novo; na primeira vez o script instala e compila a interface (alguns minutos). Depois de mudar o frontend, rode com `--rebuild`.
+- Tudo fica em memória e some ao fechar. E-mail, WhatsApp, pagamentos online e assinaturas ficam desligados, mesmo que o `backend/.env` tenha chaves reais.
+- A IA é simulada (respostas fixas marcadas com `[Simulação]`). Para usar o Claude de verdade, defina a chave antes de rodar: `$env:ANTHROPIC_API_KEY="..."` no PowerShell. Cada uso gera custo na sua conta Anthropic.
+- Na demonstração toda OS mostra a explicação ao cliente; em produção é metade (teste A/B).

@@ -54,11 +54,11 @@ def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()
 
 # Campos da empresa que podem ir ao navegador. Nunca envie o documento inteiro:
 # ele guarda tokens do gateway e OAuth (payment_settings) e caminhos internos.
-PUBLIC_COMPANY_FIELDS = ('id','company_id','name','code','niche','custom_fields','demo','counter','logo_url','created_at','plan','plan_name','plan_status','users_limit','subscription_updated_at')
+PUBLIC_COMPANY_FIELDS = ('id','company_id','name','code','niche','custom_fields','demo','counter','logo_url','created_at','plan','plan_name','plan_status','users_limit','subscription_updated_at','ai_settings')
 def public_company(company):
     from plans import limits  # limites do plano vigente, para a tela saber até onde vai
     plan = limits(company)
-    return {**{k: company[k] for k in PUBLIC_COMPANY_FIELDS if k in company}, 'users_limit': plan['users_limit'], 'custom_fields_limit': plan['custom_fields_limit']}
+    return {**{k: company[k] for k in PUBLIC_COMPANY_FIELDS if k in company}, 'users_limit': plan['users_limit'], 'custom_fields_limit': plan['custom_fields_limit'], 'ai_actions_limit': plan['ai_actions_limit']}
 def uid(): return str(uuid.uuid4())
 
 def public_url(request=None):

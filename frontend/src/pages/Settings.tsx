@@ -1,5 +1,6 @@
 import React,{useState,useEffect} from 'react';
-import {Plus,Save,MessageCircle,Mail,Cloud,Copy,ShieldCheck,Zap,ArrowUpRight,Camera,UserRound,QrCode,CreditCard,RefreshCw,LockKeyhole,FileText,Webhook,ChevronRight,CheckCircle2,AlertCircle} from 'lucide-react';
+import {Plus,Save,MessageCircle,Mail,Cloud,Copy,ShieldCheck,Zap,ArrowUpRight,Camera,UserRound,QrCode,CreditCard,RefreshCw,LockKeyhole,FileText,Webhook,ChevronRight,CheckCircle2,AlertCircle,Sparkles} from 'lucide-react';
+import {useAIUsage,usageText} from '../lib/ai';
 import {api,errorText} from '../lib/api';
 import {shrinkImage,MAX_UPLOAD} from '../lib/image';
 import {useSession} from '../lib/session';
@@ -17,11 +18,14 @@ export default function Settings(){
  const [profileBusy,setProfileBusy]=useState(false);
  const [activeTab,setActiveTab]=useState('general');
  const [audit,setAudit]=useState<any[]>([]);
+ const {usage:aiUsage,reload:reloadAI}=useAIUsage();
+ const [aiReport,setAiReport]=useState<any>(null);
 
  useEffect(()=>{
   api.get('/integrations').then(r=>setIntegrations(r.data)).catch(e=>toast.error(errorText(e)));
   api.get('/payment-settings').then(r=>setPaymentSettings((s:any)=>({...s,...r.data}))).catch(e=>toast.error(errorText(e)));
   api.get('/audit').then(r=>setAudit(Array.isArray(r.data)?r.data:[])).catch(()=>{});
+  api.get('/ai/explanation-report').then(r=>setAiReport(r.data)).catch(()=>{});
  },[]);
 
  useEffect(()=>{const params=new URLSearchParams(window.location.search);if(params.get('status')==='connected'){toast.success(`${params.get('oauth')==='stripe'?'Stripe':'Mercado Pago'} conectado via OAuth`);window.history.replaceState({},'',window.location.pathname);}},[]);
@@ -204,6 +208,15 @@ export default function Settings(){
       </div>
      )}
     </section>
+
+    {aiUsage?.configured&&<section className="settings-band" data-settings-section="integrations" data-testid="ai-settings">
+     <div className="section-heading"><div><h2><Sparkles size={18} style={{color:'#8170f4'}}/> Inteligência artificial</h2><p style={{fontSize:11,color:'#8190a7',marginTop:4}}>Sugestão de diagnóstico e orçamento, preenchimento da OS por foto e explicação do orçamento para o cliente. Nome, telefone, e-mail e documento dos clientes não são enviados à IA.</p></div></div>
+     <>
+      <div className="ai-usage" data-testid="ai-usage"><div className="ai-usage-bar"><div style={{width:`${Math.min(100,aiUsage.used/aiUsage.limit*100)}%`}}/></div><small>{usageText(aiUsage)}. A cota renova no dia 1º.</small></div>
+      <label className="ai-toggle"><input type="checkbox" data-testid="ai-explanation-toggle" checked={aiUsage.customer_explanation} onChange={async e=>{try{await api.put('/ai/settings',{customer_explanation:e.target.checked});reloadAI();toast.success('Configuração salva');}catch(err){toast.error(errorText(err));}}}/><span><strong>Explicação em linguagem simples na página de aprovação</strong><small>Teste A/B: metade das OS mostra a explicação e a outra metade não, para medir se mais clientes aprovam.</small></span></label>
+      {aiReport&&<div className="ai-report" data-testid="ai-report">{[['ia','Com explicação'],['controle','Sem explicação']].map(([k,label])=><div key={k}><span>{label}</span><strong>{aiReport[k].approval_rate===null?'—':`${Math.round(aiReport[k].approval_rate*100)}%`}</strong><small>{aiReport[k].approved} aprovado(s) de {aiReport[k].answered} resposta(s)</small></div>)}{!aiReport.enough_data&&<p>Amostra pequena: a diferença só merece confiança com pelo menos 30 respostas em cada grupo.</p>}</div>}
+     </>
+    </section>}
 
     <section className="settings-band security-settings-band" data-settings-section="security">
      <div className="settings-card-heading"><div><span className="settings-eyebrow">SEGURANÇA</span><h2><LockKeyhole size={18}/> Validação de saque via Webhook</h2></div><span className="status-disabled">Desabilitado</span></div>

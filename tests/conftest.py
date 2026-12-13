@@ -10,7 +10,7 @@ os.environ.setdefault('MONGO_URL', 'mongodb://localhost:27017')
 os.environ.setdefault('DB_NAME', 'techservice_test')
 os.environ.setdefault('JWT_SECRET', 'test-secret-with-at-least-32-bytes!!')
 os.environ.setdefault('APP_URL', 'https://app.example.com')
-for name in ('S3_BUCKET', 'EMERGENT_LLM_KEY', 'STORAGE_BACKEND', 'CAKTO_WEBHOOK_SECRET', 'CRON_SECRET', 'WEBHOOK_CRON_SECRET', 'RESEND_API_KEY', 'TWILIO_ACCOUNT_SID'):
+for name in ('S3_BUCKET', 'EMERGENT_LLM_KEY', 'STORAGE_BACKEND', 'CAKTO_WEBHOOK_SECRET', 'CRON_SECRET', 'WEBHOOK_CRON_SECRET', 'RESEND_API_KEY', 'TWILIO_ACCOUNT_SID', 'ANTHROPIC_API_KEY', 'AI_MODEL'):
     os.environ.pop(name, None)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'backend'))
