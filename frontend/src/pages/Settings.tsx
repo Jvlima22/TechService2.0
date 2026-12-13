@@ -42,7 +42,7 @@ export default function Settings(){
    const small=await shrinkImage(file,512);
    if(small.size>MAX_UPLOAD){toast.error('A imagem deve ter até 4 MB');return;}
    const fd=new FormData();fd.append('file',small);
-   await api.post('/profile/avatar',fd,{headers:{'Content-Type':'multipart/form-data'}});
+   await api.post('/profile/avatar',fd);
    const preview=URL.createObjectURL(small);setProfileImage(preview);
    await refresh();
    toast.success('Imagem de perfil atualizada');

@@ -2,7 +2,7 @@ import os, logging
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Response
 from gridfs.errors import NoFile
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
-from core import db, Repo, require, uid, audit
+from core import db, database, Repo, require, uid, audit
 router=APIRouter(prefix='/api')
 log=logging.getLogger(__name__)
 
@@ -13,7 +13,7 @@ MAX_BYTES=4*1024*1024
 # Criado só na hora do uso: criar no import prende o cliente do Mongo ao loop
 # do import, e a Vercel inicia o app em outro loop (RuntimeError na subida).
 def bucket():
-    return AsyncIOMotorGridFSBucket(db,bucket_name='files')
+    return AsyncIOMotorGridFSBucket(database(),bucket_name='files')
 
 async def init_storage(force=False):
     await db['files.files'].create_index('filename')
@@ -55,8 +55,9 @@ async def serve(path,mime,missing):
     except FileNotFoundError: raise HTTPException(404,missing)
     return Response(content,media_type=mime,headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'})
 
+# Cada pessoa troca a própria foto em "Meu perfil": basta estar logada (read).
 @router.post('/profile/avatar')
-async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('operate'))):
+async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('read'))):
     mime=file.content_type
     data=await file.read(MAX_BYTES+1)
     ext=check_image(mime,data,'uma imagem')

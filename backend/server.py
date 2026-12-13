@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
-from core import db, client
+from core import db, close_clients
 from auth_routes import router as auth_router
 from orders import router as orders_router
 from data_routes import router as data_router
@@ -15,22 +15,33 @@ from webhooks import router as webhooks_router
 
 logging.basicConfig(level=logging.INFO)
 
-@asynccontextmanager
-async def lifespan(app):
-    for col in ['companies','users','clients','orders','items','templates','notifications','audit','attachments','services']:
-        await db[col].create_index([('company_id',1),('id',1)],unique=True)
-    await db.users.create_index([('company_id',1),('email',1)],unique=True)
-    await db.companies.create_index('code',unique=True)
-    await db.orders.create_index([('company_id',1),('number',1)],unique=True)
-    await db.notifications.create_index([('company_id',1),('state',1),('next_attempt',1)])
-    await db.cron_runs.create_index('run_id',unique=True)
-    await db.auth_limits.create_index('expires_at',expireAfterSeconds=0)
+# Índices criados na primeira requisição, não na subida. Na Vercel uma falha
+# na subida derruba a API inteira ("Application startup failed"); aqui uma
+# falha só é registrada e tentada de novo depois de um minuto.
+_indexes={'ready':False,'next_try':0.0}
+async def ensure_indexes():
+    import time
+    if _indexes['ready'] or time.monotonic()<_indexes['next_try']:return
     try:
+        for col in ['companies','users','clients','orders','items','templates','notifications','audit','attachments','services']:
+            await db[col].create_index([('company_id',1),('id',1)],unique=True)
+        await db.users.create_index([('company_id',1),('email',1)],unique=True)
+        await db.companies.create_index('code',unique=True)
+        await db.orders.create_index([('company_id',1),('number',1)],unique=True)
+        await db.notifications.create_index([('company_id',1),('state',1),('next_attempt',1)])
+        await db.cron_runs.create_index('run_id',unique=True)
+        await db.auth_limits.create_index('expires_at',expireAfterSeconds=0)
         from storage import init_storage
         await init_storage()
-    except Exception:logging.warning('Object storage unavailable at startup; will retry on upload')
+        _indexes['ready']=True
+    except Exception:
+        _indexes['next_try']=time.monotonic()+60
+        logging.exception('Falha ao criar índices do MongoDB; nova tentativa em 1 minuto')
+
+@asynccontextmanager
+async def lifespan(app):
     yield
-    client.close()
+    close_clients()
 
 app=FastAPI(title='Tech Service API',lifespan=lifespan)
 cors_origins = os.environ.get('CORS_ORIGINS', 'http://localhost:3000').split(',')
@@ -38,6 +49,7 @@ app.add_middleware(CORSMiddleware,allow_origins=[origin.strip() for origin in co
 
 @app.middleware('http')
 async def auth_rate_limit(request:Request,call_next):
+    if request.url.path.startswith('/api/'):await ensure_indexes()
     if request.url.path in ['/api/auth/login','/api/auth/demo','/api/auth/register'] and request.method=='POST':
         from datetime import datetime,timezone,timedelta
         import hashlib

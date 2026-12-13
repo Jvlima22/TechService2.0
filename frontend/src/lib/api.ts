@@ -17,7 +17,19 @@ api.interceptors.request.use(config => {
 export const money = (n: number = 0) => new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n);
 export const date = (d: string, time=false) => d ? new Date(d.length===10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR',time ? {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'} : {day:'2-digit',month:'short'}) : '—';
 export const initials = (s: string='') => s.split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
-export const errorText = (e:any) => {const d=e.response?.data?.detail;return typeof d==='string'?d:'Não foi possível concluir. Verifique os campos e tente novamente.';};
+// Mensagem da API quando ela existe. Sem ela, mostra o código HTTP: assim um
+// bloqueio de fora da API (proteção da Vercel, proxy, rede) não parece um erro
+// de preenchimento.
+export const errorText = (e:any) => {
+  const d=e?.response?.data?.detail;
+  if(typeof d==='string')return d;
+  if(Array.isArray(d)&&d[0]?.msg)return 'Verifique os campos e tente novamente.';
+  const status=e?.response?.status;
+  if(status===413)return 'O arquivo é grande demais para o envio.';
+  if(status)return `Não foi possível concluir (erro ${status}). Tente novamente; se continuar, avise o suporte com esse número.`;
+  if(e?.request)return 'Sem resposta do servidor. Verifique sua conexão e tente novamente.';
+  return 'Não foi possível concluir. Verifique os campos e tente novamente.';
+};
 export const statuses: Record<string,string> = {open:'Aberta',diagnosis:'Em diagnóstico',awaiting:'Aguardando aprovação',awaiting_payment:'Aguardando pagamento',approved:'Aprovada',rejected:'Recusada',paid:'Paga',in_progress:'Em execução',completed:'Pronto',delivered:'Entregue',cancelled:'Cancelada'};
 const BASE_STATUSES = {...statuses};
 // Aplica os rótulos de status do nicho da empresa (ex.: "Em avaliação" em vez de "Em diagnóstico").

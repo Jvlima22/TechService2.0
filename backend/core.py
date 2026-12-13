@@ -1,6 +1,8 @@
+import asyncio
 import logging
 import os
 import uuid
+import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 import jwt
@@ -10,8 +12,35 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from motor.motor_asyncio import AsyncIOMotorClient
 
 load_dotenv(Path(__file__).parent / '.env')
-client = AsyncIOMotorClient(os.environ['MONGO_URL'])
-db = client[os.environ['DB_NAME']]
+MONGO_URL = os.environ['MONGO_URL']
+DB_NAME = os.environ['DB_NAME']
+
+# Um cliente do Mongo por event loop. O Motor prende o cliente ao loop em que
+# ele é usado pela primeira vez, e o runtime da Vercel pode importar o app num
+# loop e atender requisições em outro ("attached to a different loop"). Criar o
+# cliente na hora do uso, dentro do loop atual, evita esse erro.
+_clients = weakref.WeakKeyDictionary()
+
+def mongo_client():
+    loop = asyncio.get_running_loop()
+    c = _clients.get(loop)
+    if c is None:
+        c = _clients[loop] = AsyncIOMotorClient(MONGO_URL, io_loop=loop)
+    return c
+
+def database():
+    return mongo_client()[DB_NAME]
+
+def close_clients():
+    for c in list(_clients.values()): c.close()
+    _clients.clear()
+
+class _Database:
+    """Mesmo uso de antes (db.users, db['files.files']), resolvido no loop atual."""
+    def __getattr__(self, name): return getattr(database(), name)
+    def __getitem__(self, name): return database()[name]
+
+db = _Database()
 JWT_SECRET = os.environ['JWT_SECRET']
 bearer = HTTPBearer(auto_error=False)
 def now(): return datetime.now(timezone.utc).isoformat()
