@@ -1,6 +1,7 @@
 import React,{useState,useEffect} from 'react';
 import {Plus,Save,MessageCircle,Mail,Cloud,Copy,ShieldCheck,Zap,ArrowUpRight,Camera,UserRound,QrCode,CreditCard,RefreshCw,LockKeyhole,FileText,Webhook,ChevronRight,CheckCircle2,AlertCircle} from 'lucide-react';
 import {api,errorText} from '../lib/api';
+import {shrinkImage,MAX_UPLOAD} from '../lib/image';
 import {useSession} from '../lib/session';
 import {PageHead,Btn,Field,Modal,Select} from '../components/Common';
 import {toast} from 'sonner';
@@ -27,6 +28,7 @@ export default function Settings(){
 
  useEffect(()=>{
   let objectUrl='';
+  if(!session.user.profile_image_url){setProfileImage('');return;}
   api.get('/profile/avatar',{responseType:'blob'}).then(r=>{objectUrl=URL.createObjectURL(r.data);setProfileImage(objectUrl);}).catch(()=>{});
   return ()=>{if(objectUrl)URL.revokeObjectURL(objectUrl);};
  },[session.user.profile_image_url]);
@@ -35,12 +37,13 @@ export default function Settings(){
   const file=e.target.files?.[0];
   if(!file)return;
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)){toast.error('Use uma imagem JPG, PNG ou WebP');e.target.value='';return;}
-  if(file.size>4*1024*1024){toast.error('A imagem deve ter até 4 MB');e.target.value='';return;}
   setProfileBusy(true);
   try{
-   const fd=new FormData();fd.append('file',file);
-   await api.post('/profile/avatar',fd,{headers:{'Content-Type':'multipart/form-data'}});
-   const preview=URL.createObjectURL(file);setProfileImage(preview);
+   const small=await shrinkImage(file,512);
+   if(small.size>MAX_UPLOAD){toast.error('A imagem deve ter até 4 MB');return;}
+   const fd=new FormData();fd.append('file',small);
+   await api.post('/profile/avatar',fd);
+   const preview=URL.createObjectURL(small);setProfileImage(preview);
    await refresh();
    toast.success('Imagem de perfil atualizada');
   }catch(error){toast.error(errorText(error));}
@@ -86,7 +89,7 @@ export default function Settings(){
      </div>
      <div className="profile-upload-card">
       <div className="profile-upload-avatar">{profileImage?<img src={profileImage} alt={`Foto de ${session.user.name}`}/>:<span>{session.user.name?.split(' ').slice(0,2).map((n:string)=>n[0]).join('').toUpperCase()}</span>}<label className="profile-upload-trigger" htmlFor="profile-image-upload" title="Enviar imagem de perfil"><Camera size={14}/><input id="profile-image-upload" data-testid="profile-image-upload" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadProfileImage} disabled={profileBusy}/></label></div>
-      <div className="profile-upload-copy"><strong>{session.user.name}</strong><span>{session.user.email}</span><small>JPG, PNG ou WebP · até 4 MB</small></div>
+      <div className="profile-upload-copy"><strong>{session.user.name}</strong><span>{session.user.email}</span><small>JPG, PNG ou WebP</small></div>
       <label className="profile-upload-button">{profileBusy?'Enviando...':'Escolher imagem'}<input id="profile-image-upload-button" type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadProfileImage} disabled={profileBusy}/></label>
      </div>
     </section>

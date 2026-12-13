@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import RedirectResponse
 from pymongo.errors import DuplicateKeyError
-from core import db, Repo, require, audit, uid, now, order_view
+from core import db, Repo, require, audit, uid, now, order_view, public_company
 from models import ServiceInput, ClientInput, UserInput, CustomField, CompanyInput, PaymentSettingsInput, DocResponse
 from auth_routes import hash_password, public_user
 from templates import STATUSES
@@ -59,7 +59,7 @@ async def deactivate(user_id:str,p=Depends(require('users'))):
 
 @router.put('/company')
 async def update_company(data:CompanyInput,p=Depends(require('settings'))):
-    repo=Repo(p);await repo.update('companies',{}, {'name':data.name});await audit(p,'company_updated','Dados da empresa atualizados');return await repo.one('companies')
+    repo=Repo(p);await repo.update('companies',{}, {'name':data.name});await audit(p,'company_updated','Dados da empresa atualizados');return public_company(await repo.one('companies'))
 @router.post('/company/custom-fields')
 async def custom_field(data:CustomField,p=Depends(require('settings'))):
     repo=Repo(p); company=await repo.one('companies')

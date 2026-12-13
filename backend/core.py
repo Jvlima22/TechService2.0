@@ -1,5 +1,10 @@
+import asyncio
+import hashlib
+import secrets
+import logging
 import os
 import uuid
+import weakref
 from datetime import datetime, timezone
 from pathlib import Path
 import jwt
@@ -9,11 +14,49 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from motor.motor_asyncio import AsyncIOMotorClient
 
 load_dotenv(Path(__file__).parent / '.env')
-client = AsyncIOMotorClient(os.environ['MONGO_URL'])
-db = client[os.environ['DB_NAME']]
+MONGO_URL = os.environ['MONGO_URL']
+DB_NAME = os.environ['DB_NAME']
+
+# Um cliente do Mongo por event loop. O Motor prende o cliente ao loop em que
+# ele é usado pela primeira vez, e o runtime da Vercel pode importar o app num
+# loop e atender requisições em outro ("attached to a different loop"). Criar o
+# cliente na hora do uso, dentro do loop atual, evita esse erro.
+_clients = weakref.WeakKeyDictionary()
+
+def mongo_client():
+    loop = asyncio.get_running_loop()
+    c = _clients.get(loop)
+    if c is None:
+        c = _clients[loop] = AsyncIOMotorClient(MONGO_URL, io_loop=loop)
+    return c
+
+def database():
+    return mongo_client()[DB_NAME]
+
+def close_clients():
+    for c in list(_clients.values()): c.close()
+    _clients.clear()
+
+class _Database:
+    """Mesmo uso de antes (db.users, db['files.files']), resolvido no loop atual."""
+    def __getattr__(self, name): return getattr(database(), name)
+    def __getitem__(self, name): return database()[name]
+
+db = _Database()
 JWT_SECRET = os.environ['JWT_SECRET']
 bearer = HTTPBearer(auto_error=False)
 def now(): return datetime.now(timezone.utc).isoformat()
+
+# Links enviados por e-mail/WhatsApp (orçamento, nova senha) usam um código
+# aleatório sem nenhum dado dentro. O banco guarda só o hash do código.
+def new_link_token(): return secrets.token_urlsafe(32)
+def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()
+
+# Campos da empresa que podem ir ao navegador. Nunca envie o documento inteiro:
+# ele guarda tokens do gateway e OAuth (payment_settings) e caminhos internos.
+PUBLIC_COMPANY_FIELDS = ('id','company_id','name','code','niche','custom_fields','demo','counter','logo_url','created_at','plan','plan_name','plan_status','users_limit','subscription_updated_at')
+def public_company(company):
+    return {k: company[k] for k in PUBLIC_COMPANY_FIELDS if k in company}
 def uid(): return str(uuid.uuid4())
 
 class Repo:
@@ -52,7 +95,9 @@ PERMISSIONS = {
     'worker': {'notify', 'expire'},
 }
 def authorize(p, action):
-    if action not in PERMISSIONS.get(p.get('role'), set()): raise HTTPException(403, 'Você não tem permissão para esta ação')
+    if action not in PERMISSIONS.get(p.get('role'), set()):
+        logging.warning('Permissão negada: papel=%r ação=%r', p.get('role'), action)
+        raise HTTPException(403, 'Você não tem permissão para esta ação')
 
 async def principal(auth: HTTPAuthorizationCredentials = Depends(bearer)):
     if not auth: raise HTTPException(401, 'Entre na sua conta')

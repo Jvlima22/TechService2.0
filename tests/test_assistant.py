@@ -11,10 +11,10 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-os.environ.setdefault('MONGO_URL', 'mongodb://localhost:1')
-os.environ.setdefault('DB_NAME', 'test')
-os.environ.setdefault('JWT_SECRET', 'test-secret')
-os.environ.setdefault('APP_URL', 'http://localhost:3000')
+# Mesmos valores dos outros testes: quem é importado primeiro define o ambiente de todos.
+os.environ.setdefault('MONGO_URL', 'mongodb://localhost:27017')
+os.environ.setdefault('DB_NAME', 'techservice_test')
+os.environ.setdefault('JWT_SECRET', 'test-secret-with-at-least-32-bytes!!')
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'backend'))
 
 import pytest

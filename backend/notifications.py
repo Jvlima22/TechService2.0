@@ -14,7 +14,7 @@ def configured(channel):
     keys=['TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_WHATSAPP_FROM','TWILIO_CONTENT_SID'] if channel=='whatsapp' else ['RESEND_API_KEY','RESEND_FROM_EMAIL']
     return all(os.environ.get(k) for k in keys)
 
-async def enqueue(repo,order,link='',custom_text=None):
+async def enqueue(repo,order,link='',custom_text=None,kind=None):
     company=await repo.one('companies');client=await repo.one('clients',{'id':order['client_id']})
     for channel in ['whatsapp','email']:
         recipient=client.get('phone' if channel=='whatsapp' else 'email','')
@@ -23,7 +23,7 @@ async def enqueue(repo,order,link='',custom_text=None):
         if not recipient: reason='Cliente sem telefone' if channel=='whatsapp' else 'Cliente sem e-mail'
         if channel=='whatsapp' and not client.get('whatsapp_consent'): reason='WhatsApp sem consentimento do cliente'
         if company.get('demo'): reason='Ambiente de demonstração: envio externo desativado'
-        html, text, subject = email_content(company, client, order, link, custom_text) if channel=='email' else ('', custom_text or f"{company['name']}: OS #{order['number']} — {status_label(company.get('niche'),order['status'])}. {link}", '')
+        html, text, subject = email_content(company, client, order, link, custom_text, kind) if channel=='email' else ('', custom_text or f"{company['name']}: OS #{order['number']} — {status_label(company.get('niche'),order['status'])}. {link}", '')
         await repo.insert('notifications',{'order_id':order['id'],'channel':channel,'recipient':recipient,'state':'not_configured' if reason else 'pending','error':reason,'attempts':0,'next_attempt':now(),'order_number':order['number'],'order_status':order['status'],'text':text,'html':html,'subject':subject,'link':link,'client_name':client['name']})
 
 async def send(notification):
