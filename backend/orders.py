@@ -7,6 +7,7 @@ from models import OrderInput, QuoteInput, Transition, Decision, Payment
 from templates import template, validate_fields, status_label, STATUSES, TRANSITIONS
 import asaas
 
+from email_templates import money
 router = APIRouter(prefix='/api')
 def rounded(value): return float(Decimal(str(value)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP))
 def total_quote(lines): return rounded(sum(Decimal(str(l['quantity'])) * Decimal(str(l['unit_price'])) for l in lines))
@@ -29,9 +30,9 @@ async def commit(repo, order, values):
     if not result.modified_count: raise HTTPException(409, 'A ordem foi atualizada. Recarregue e tente novamente.')
     return {**order, **values}
 
-async def notify(repo, order, tasks, link='', custom_text=None):
+async def notify(repo, order, tasks, link='', custom_text=None, kind=None):
     from notifications import enqueue, process_company
-    await enqueue(repo, order, link, custom_text)
+    await enqueue(repo, order, link, custom_text, kind)
     tasks.add_task(process_company, repo.company_id)
 
 async def expire(repo, order):
@@ -126,9 +127,9 @@ async def payment(order_id:str,data:Payment,tasks:BackgroundTasks,p=Depends(requ
     if paid>order['total']: raise HTTPException(422,'Pagamento maior que o saldo pendente')
     payment={'id':uid(),'amount':rounded(data.amount),'method':data.method,'at':now(),'actor':p['name']}
     new=await commit(repo,order,{'paid':paid,'payments':order.get('payments',[])+[payment]})
-    await audit(p,'payment_recorded',f"Pagamento de R$ {data.amount:.2f} registrado",order_id,{'before':order['paid'],'after':paid})
+    await audit(p,'payment_recorded',f"Pagamento de {money(data.amount)} registrado",order_id,{'before':order['paid'],'after':paid})
     saldo_pendente = new['total'] - new['paid']
-    await notify(repo, new, tasks, custom_text=f"Recebemos um pagamento de R$ {data.amount:.2f} referente à OS #{new['number']}. Saldo pendente: R$ {saldo_pendente:.2f}.")
+    await notify(repo, new, tasks, custom_text=f"Recebemos um pagamento de {money(data.amount)} referente à OS #{new['number']}." + (f" Saldo pendente: {money(saldo_pendente)}." if saldo_pendente > 0 else " O valor total está quitado."), kind='payment')
     return order_view(new,p)
 
 @router.get('/orders/{order_id}/pix')

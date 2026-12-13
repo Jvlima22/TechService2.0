@@ -89,6 +89,8 @@ async def forgot_password(data: ForgotPassword):
     resend_from = os.environ.get('RESEND_FROM_EMAIL', '')
     resend_url = os.environ.get('RESEND_API_URL', 'https://api.resend.com')
     if resend_key and resend_from:
+        from email_templates import password_reset_email
+        reset_html, reset_text, reset_subject = password_reset_email(user.get('name', ''), reset_link)
         async with httpx.AsyncClient(timeout=15) as http:
             r = await http.post(
                 f"{resend_url}/emails",
@@ -96,14 +98,9 @@ async def forgot_password(data: ForgotPassword):
                 json={
                     'from': resend_from,
                     'to': [user['email']],
-                    'subject': 'Recuperação de senha — TechService',
-                    'html': (
-                        f'<p>Olá, {user["name"]}!</p>'
-                        f'<p>Clique no link abaixo para redefinir sua senha. '
-                        f'O link expira em <strong>1 hora</strong>.</p>'
-                        f'<p><a href="{reset_link}">{reset_link}</a></p>'
-                        f'<p>Se você não solicitou a recuperação de senha, ignore este e-mail.</p>'
-                    ),
+                    'subject': reset_subject,
+                    'html': reset_html,
+                    'text': reset_text,
                 },
             )
             if r.status_code >= 400:

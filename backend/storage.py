@@ -1,4 +1,4 @@
-import os, logging
+import os, io, logging, secrets
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Response
 from gridfs.errors import NoFile
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
@@ -68,7 +68,8 @@ async def upload_profile_avatar(file:UploadFile=File(...),p=Depends(require('rea
     previous=(await repo.one('users',{'id':p['id']},required=False) or {}).get('profile_image_path')
     await repo.update('users',{'id':p['id']},{'profile_image_path':path,'profile_image_type':mime,'profile_image_version':version})
     if p.get('role')=='admin':
-        await repo.update('companies',{},{'logo_path':path,'logo_type':mime,'logo_version':version})
+        # Novo logo, novo endereço público: e-mails antigos não passam a mostrar o logo novo por engano de cache.
+        await repo.update('companies',{},{'logo_path':path,'logo_type':mime,'logo_version':version,'logo_public_id':secrets.token_urlsafe(18)})
     if previous and previous!=path:
         try: await remove_object(previous)
         except Exception: log.exception('Falha ao apagar imagem antiga')
@@ -82,6 +83,39 @@ async def company_logo(repo,company):
     admin=await db.users.find_one({'company_id':company['company_id'],'role':'admin','profile_image_path':{'$exists':True,'$ne':''}},{'_id':0},sort=[('created_at',1)])
     if admin: return admin['profile_image_path'],admin.get('profile_image_type','image/jpeg'),admin.get('profile_image_version','1')
     return None
+
+async def email_logo_url(company):
+    """Endereço público do logo da empresa para os e-mails, ou '' se não houver logo.
+
+    O e-mail é aberto fora do sistema, sem login. Por isso o logo sai por um código
+    aleatório guardado na empresa, que não revela ID de empresa nem de usuário."""
+    base=(os.environ.get('APP_URL') or os.environ.get('FRONTEND_URL') or '').rstrip('/')
+    if not base or not company or not await company_logo(None,company): return ''
+    token=company.get('logo_public_id')
+    if not token:
+        token=secrets.token_urlsafe(18)
+        await db.companies.update_one({'company_id':company['company_id'],'logo_public_id':{'$exists':False}},{'$set':{'logo_public_id':token}})
+        token=(await db.companies.find_one({'company_id':company['company_id']},{'logo_public_id':1})).get('logo_public_id',token)
+    return f"{base}/api/public/logo/{token}"
+
+def email_square(data):
+    """Logo em 160x160 sobre fundo branco, para caber na moldura do e-mail sem distorcer."""
+    from PIL import Image, ImageOps
+    im=ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert('RGBA')
+    side=160;pad=14;im.thumbnail((side-2*pad,side-2*pad),Image.LANCZOS)
+    out=Image.new('RGBA',(side,side),(255,255,255,255));out.alpha_composite(im,((side-im.width)//2,(side-im.height)//2))
+    buf=io.BytesIO();out.convert('RGB').save(buf,'PNG',optimize=True);return buf.getvalue()
+
+@router.get('/public/logo/{token}')
+async def public_logo(token:str):
+    company=await db.companies.find_one({'logo_public_id':token},{'_id':0}) if 8<=len(token)<=64 else None
+    logo=await company_logo(None,company) if company else None
+    if not logo: raise HTTPException(404,'Logo não encontrado')
+    try: content=await get_object(logo[0])
+    except FileNotFoundError: raise HTTPException(404,'Logo não encontrado')
+    try: content,mime=email_square(content),'image/png'
+    except Exception: log.exception('Falha ao ajustar logo para e-mail');mime=logo[1]
+    return Response(content,media_type=mime,headers={'Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'})
 
 @router.get('/company/logo')
 async def download_company_logo(p=Depends(require('read'))):
