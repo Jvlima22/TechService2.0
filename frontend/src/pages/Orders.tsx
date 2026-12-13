@@ -1,4 +1,5 @@
 import React,{useState,useEffect} from 'react';
+import {isMobileNow} from '../lib/useMobile';
 import {useSearchParams,useNavigate} from 'react-router-dom';
 import {Plus,LayoutGrid,List,Clock,User,AlertTriangle,Zap,FolderOpen,FileText,MoreHorizontal,ChevronRight,Eye} from 'lucide-react';
 import {api,Order,date,money,errorText,statuses} from '../lib/api';
@@ -83,7 +84,8 @@ export default function Orders(){
   const [loaded,setLoaded]=useState(false);
   const [search,setSearch]=useState('');
   const [status,setStatus]=useState('');
-  const [view,setView]=useState('kanban');
+  // No celular a lista lê melhor que o kanban; o kanban continua a um toque.
+  const [view,setView]=useState(()=>isMobileNow()?'list':'kanban');
   const [mine,setMine]=useState(false);
   const [openMenu,setOpenMenu]=useState<string|null>(null);
   const [busyAction,setBusyAction]=useState<string|null>(null);

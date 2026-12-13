@@ -18,6 +18,7 @@ import Plans from './pages/Plans';
 import Auth from './pages/Auth';
 import PublicOrder from './pages/PublicOrder';
 import './App.css';
+import './mobile.css';
 
 function Private(){const {session,loading}=useSession();if(loading)return <Loading/>;return session?<Layout/>:<Navigate to="/auth/login" replace/>;}
 function Admin(){const {session}=useSession();return session?.user.role==='admin'?<Outlet/>:<Navigate to="/orders" replace/>;}
