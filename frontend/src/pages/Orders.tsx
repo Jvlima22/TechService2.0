@@ -8,6 +8,7 @@ import {PageHead,Btn,SearchBox,Avatar,Select,Loading,Empty} from '../components/
 import {OrderTable} from '../components/OrderTable';
 import {OrderForm} from '../components/OrderForm';
 import {toast} from 'sonner';
+import {useDataChanged} from '../lib/dataEvents';
 
 type Column = {id:string;label:string;statuses:string[];color:string;shortLabel:string};
 
@@ -89,6 +90,7 @@ export default function Orders(){
   const navigate=useNavigate();
   const load=()=>api.get('/orders').then(r=>{setOrders(r.data);setLoaded(true);}).catch(e=>toast.error(errorText(e)));
   useEffect(()=>{load();},[]);
+  useDataChanged(load);
   useEffect(()=>{const close=()=>setOpenMenu(null);document.addEventListener('click',close);return()=>document.removeEventListener('click',close);},[]);
   const changeStatus=async(order:Order,nextStatus:string)=>{setBusyAction(order.id);try{await api.post(`/orders/${order.id}/status`,{status:nextStatus});toast.success(`OS #${order.number}: ${statuses[nextStatus]||'Status atualizado'}`);setOpenMenu(null);await load();}catch(e){toast.error(errorText(e));}finally{setBusyAction(null);}};
   const filtered=orders.filter(o=>(!status||kanbanColumns.find(c=>c.id===status)?.statuses.includes(o.status))&&(!mine||o.technician_id===session.user.id)&&`${o.number} ${o.client_name} ${o.item}`.toLowerCase().includes(search.toLowerCase()));

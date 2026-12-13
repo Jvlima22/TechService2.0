@@ -4,6 +4,7 @@ import {LayoutDashboard,ClipboardList,Tags,Users,Wallet,BarChart3,Settings,Chevr
 import {useSession} from '../lib/session';
 import {Avatar,UserAvatar,IconBtn,CompanyLogo} from './Common';
 import {GlobalSearch} from './GlobalSearch';
+import {VoiceAssistant} from './VoiceAssistant';
 
 const navigation=[
  {to:'/',label:'Visão geral',icon:LayoutDashboard,admin:true},
@@ -252,6 +253,7 @@ export default function Layout(){
     </footer>
    </div>
    <GlobalSearch open={searchOpen} onClose={()=>setSearchOpen(false)}/>
+   <VoiceAssistant/>
   </div>
  );
 }

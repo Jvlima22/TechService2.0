@@ -65,3 +65,15 @@ vercel --prod
 ```
 
 As variáveis de ambiente de produção devem ser configuradas no projeto `techservice` da Vercel, especialmente `MONGO_URL`, `DB_NAME`, `JWT_SECRET`, `CORS_ORIGINS` e as credenciais de e-mail/pagamentos.
+
+## Assistente de voz (Claude)
+
+O botão de microfone no canto da tela aceita comandos falados ou digitados ("cadastre a cliente Maria, telefone...", "abra uma OS para a Maria", "mude a OS 12 para em execução"). A voz é transcrita pelo próprio navegador (Chrome, Edge, Safari) em pt-BR; o texto vai para `POST /api/assistant/command` (`backend/assistant.py`), que usa o Claude para consultar e **preparar** a ação. Nada é alterado até o usuário tocar em **Confirmar**, que chama `POST /api/assistant/execute` com as mesmas regras e permissões das telas. Excluir cliente ou OS é só para administradores; técnicos podem cadastrar, editar e mudar status.
+
+Variáveis (backend):
+
+- `ANTHROPIC_API_KEY`: obrigatória. Sem ela o assistente responde que não está configurado.
+- `ASSISTANT_MODEL`: padrão `claude-haiku-4-5` (o modelo mais barato).
+- `ASSISTANT_DAILY_LIMIT`: comandos por empresa por dia, padrão `200`.
+
+Registros excluídos (pela tela ou pelo assistente) ficam guardados na coleção `deleted_records`. Testes: `pip install mongomock-motor pytest` e `pytest tests/test_assistant.py`.

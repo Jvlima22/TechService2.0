@@ -38,9 +38,15 @@ class Repo:
     async def counter(self):
         doc = await db.companies.find_one_and_update(self.scope(), {'$inc': {'counter': 1}}, projection={'_id': 0}, return_document=True)
         return doc['counter']
+    async def archive(self, collection, doc, actor_id):
+        """Exclusão com cópia de segurança: o registro sai da coleção, mas fica em deleted_records."""
+        await db.deleted_records.insert_one({'id': uid(), 'company_id': self.company_id, 'collection': collection, 'record': doc, 'deleted_at': now(), 'deleted_by': actor_id})
+        return await db[collection].delete_one(self.scope({'id': doc['id']}))
+    async def delete_many(self, collection, query):
+        return await db[collection].delete_many(self.scope(query))
 
 PERMISSIONS = {
-    'admin': {'read', 'operate', 'finance', 'settings', 'users', 'audit'},
+    'admin': {'read', 'operate', 'finance', 'settings', 'users', 'audit', 'delete'},
     'technician': {'read', 'operate'},
     'customer': {'approve'},
     'worker': {'notify', 'expire'},

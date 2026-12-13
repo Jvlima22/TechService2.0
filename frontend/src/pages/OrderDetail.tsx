@@ -8,9 +8,10 @@ import {PageHead,Btn,Badge,Loading,Field,Select,Modal,IconBtn,Avatar} from '../c
 import {QuoteEditor} from '../components/QuoteEditor';
 import {Attachments} from '../components/Attachments';
 import {toast} from 'sonner';
+import {useDataChanged} from '../lib/dataEvents';
 export default function OrderDetail(){
  const {id}=useParams();const {session}=useSession();const t=useTexts();const [data,setData]=useState<any>(null),[failure,setFailure]=useState(''),[busy,setBusy]=useState(false),[cancel,setCancel]=useState(false),[payment,setPayment]=useState(false),[pix,setPix]=useState<any>(null),[reason,setReason]=useState(''),[link,setLink]=useState('');
- const load=useCallback(()=>api.get(`/orders/${id}`).then(r=>{setData(r.data);setFailure('');}).catch(e=>setFailure(errorText(e))),[id]);useEffect(()=>{setData(null);load();},[load]);
+ const load=useCallback(()=>api.get(`/orders/${id}`).then(r=>{setData(r.data);setFailure('');}).catch(e=>setFailure(errorText(e))),[id]);useEffect(()=>{setData(null);load();},[load]);useDataChanged(load);
  const change=async(status:string)=>{setBusy(true);try{const r=await api.post(`/orders/${id}/status`,{status,reason});if(r.data.approval_url)setLink(r.data.approval_url);toast.success('Status atualizado');setCancel(false);load();}catch(e){toast.error(errorText(e));}finally{setBusy(false);}};
  const createLink=async()=>{setBusy(true);try{const r=await api.post(`/orders/${id}/approval-link`);setLink(r.data.approval_url);toast.success('Novo link de aprovação gerado');load();}catch(e){toast.error(errorText(e));}finally{setBusy(false);}};
  const pay=async(e:any)=>{e.preventDefault();const fd=new FormData(e.currentTarget);setBusy(true);try{await api.post(`/orders/${id}/payment`,{amount:Number(fd.get('amount')),method:fd.get('method')});toast.success('Pagamento registrado');setPayment(false);load();}catch(e){toast.error(errorText(e));}finally{setBusy(false);}};

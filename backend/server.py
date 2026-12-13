@@ -12,13 +12,16 @@ from notifications import router as notifications_router
 from storage import router as storage_router
 from payment_routes import router as payment_router
 from webhooks import router as webhooks_router
+from assistant import router as assistant_router
 
 logging.basicConfig(level=logging.INFO)
 
 @asynccontextmanager
 async def lifespan(app):
-    for col in ['companies','users','clients','orders','items','templates','notifications','audit','attachments','services']:
+    for col in ['companies','users','clients','orders','items','templates','notifications','audit','attachments','services','deleted_records']:
         await db[col].create_index([('company_id',1),('id',1)],unique=True)
+    await db.assistant_actions.create_index('expires_at',expireAfterSeconds=0)
+    await db.assistant_usage.create_index('expires_at',expireAfterSeconds=0)
     await db.users.create_index([('company_id',1),('email',1)],unique=True)
     await db.companies.create_index('code',unique=True)
     await db.orders.create_index([('company_id',1),('number',1)],unique=True)
@@ -49,4 +52,4 @@ async def auth_rate_limit(request:Request,call_next):
 
 @app.get('/api/')
 async def health():return {'status':'ok','app':'Tech Service'}
-for router in [auth_router,orders_router,data_router,notifications_router,storage_router,payment_router,webhooks_router]:app.include_router(router)
+for router in [auth_router,orders_router,data_router,notifications_router,storage_router,payment_router,webhooks_router,assistant_router]:app.include_router(router)

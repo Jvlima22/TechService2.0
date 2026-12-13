@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from core import Repo, require, now, uid, audit, order_view, JWT_SECRET, authorize
-from models import OrderInput, QuoteInput, Transition, Decision, Payment
+from models import OrderInput, OrderUpdate, QuoteInput, Transition, Decision, Payment
 from templates import template, validate_fields, status_label, STATUSES, TRANSITIONS
 import asaas
 
@@ -74,6 +74,35 @@ async def order_detail(order_id:str,p=Depends(require('read'))):
     history=await repo.find('audit',{'order_id':order_id})
     if p['role']!='admin': history=[h for h in history if h['action']!='payment_recorded']
     return {'order':order_view(order,p),'client':await repo.one('clients',{'id':order['client_id']}),'history':history,'notifications':await repo.find('notifications',{'order_id':order_id}),'attachments':await repo.find('attachments',{'order_id':order_id,'is_deleted':False})}
+
+@router.put('/orders/{order_id}')
+async def update_order(order_id:str,data:OrderUpdate,p=Depends(require('operate'))):
+    repo=Repo(p); order=await expire(repo,await repo.one('orders',{'id':order_id}))
+    if order['status'] in ['delivered','cancelled']: raise HTTPException(409,'Ordem entregue ou cancelada não pode ser editada')
+    values={k:v for k,v in data.model_dump(exclude_unset=True).items() if v is not None}
+    if not values: raise HTTPException(422,'Informe pelo menos um campo para alterar')
+    company=await repo.one('companies')
+    if 'item_fields' in values: validate_fields(values['item_fields'],template(company['niche'])['fields'])
+    if 'custom_values' in values: validate_fields(values['custom_values'],company['custom_fields'])
+    if 'technician_id' in values:
+        tech=await repo.one('users',{'id':values['technician_id'],'active':True}) if values['technician_id'] else None
+        values['technician_name']=tech['name'] if tech else 'Não atribuído'
+    new=await commit(repo,order,values)
+    if order.get('item_id') and ('item' in values or 'item_fields' in values):
+        await repo.update('items',{'id':order['item_id']},{'name':new['item'],'fields':new.get('item_fields',{})})
+    changes={k:{'before':order.get(k),'after':v} for k,v in values.items() if k!='technician_name'}
+    await audit(p,'order_updated',f"OS #{order['number']} editada",order_id,changes)
+    return order_view(new,p)
+
+# Excluir é só do admin. OS com pagamento registrado não pode sumir do financeiro: nesse caso, cancele.
+@router.delete('/orders/{order_id}')
+async def delete_order(order_id:str,p=Depends(require('delete'))):
+    repo=Repo(p); order=await repo.one('orders',{'id':order_id})
+    if order.get('paid',0)>0: raise HTTPException(409,'Esta ordem tem pagamentos registrados. Cancele a ordem em vez de excluir')
+    await repo.archive('orders',order,p['id'])
+    await repo.delete_many('notifications',{'order_id':order_id,'state':{'$in':['pending','retry']}})
+    await audit(p,'order_deleted',f"OS #{order['number']} excluída",order_id)
+    return {'ok':True}
 
 @router.put('/orders/{order_id}/quote')
 async def quote(order_id:str,data:QuoteInput,p=Depends(require('operate'))):
