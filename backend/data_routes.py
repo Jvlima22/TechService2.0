@@ -7,6 +7,7 @@ from core import db, Repo, require, audit, uid, now, order_view, public_company
 from models import ServiceInput, ClientInput, UserInput, CustomField, CompanyInput, PaymentSettingsInput, DocResponse
 from auth_routes import hash_password, public_user
 from templates import STATUSES
+import pix
 router=APIRouter(prefix='/api')
 
 @router.get('/clients',response_model=list[DocResponse])
@@ -17,6 +18,12 @@ async def create_client(data:ClientInput,p=Depends(require('operate'))):
 @router.put('/clients/{client_id}',response_model=DocResponse)
 async def update_client(client_id:str,data:ClientInput,p=Depends(require('operate'))):
     repo=Repo(p); await repo.one('clients',{'id':client_id}); await repo.update('clients',{'id':client_id},data.model_dump()); await audit(p,'client_updated',f"Cliente {data.name} atualizado");return await repo.one('clients',{'id':client_id})
+# Excluir é só do admin. Cliente com OS vinculada não sai (a OS mostra os dados de contato dele).
+@router.delete('/clients/{client_id}')
+async def delete_client(client_id:str,p=Depends(require('delete'))):
+    repo=Repo(p); client=await repo.one('clients',{'id':client_id})
+    if await repo.one('orders',{'client_id':client_id},required=False): raise HTTPException(409,'Este cliente tem ordens de serviço vinculadas e não pode ser excluído')
+    await repo.archive('clients',client,p['id']); await audit(p,'client_deleted',f"Cliente {client['name']} excluído"); return {'ok':True}
 
 # Tabela de serviços: preços padrão que o orçamento usa como ponto de partida; o valor
 # continua editável em cada OS. Excluir só desativa, para não afetar orçamentos antigos.
@@ -79,6 +86,10 @@ async def update_payment_settings(data:PaymentSettingsInput,p=Depends(require('s
     repo=Repo(p)
     values=data.model_dump()
     values['gateway_api_key']=values['gateway_api_key'].strip()
+    if values['pix_key'].strip():
+        try: values['pix_key']=pix.normalize_key(values['pix_key_type'],values['pix_key'])
+        except pix.PixKeyError as e: raise HTTPException(422,str(e))
+    else: values['pix_key']=''
     company=await repo.one('companies'); previous=company.get('payment_settings',{})
     if not values['gateway_api_key']:
         values['gateway_api_key']=previous.get('gateway_api_key','')

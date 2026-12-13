@@ -48,6 +48,38 @@ class OrderInput(Input):
             date.fromisoformat(v)
         return v
 
+class OrderUpdate(Input):
+    """Edição parcial da OS: só os campos enviados são alterados. Cliente, orçamento e status têm rotas próprias."""
+    item: str | None = Field(default=None, min_length=2, max_length=150)
+    problem: str | None = Field(default=None, min_length=3, max_length=5000)
+    item_fields: dict[str, Any] | None = None
+    custom_values: dict[str, Any] | None = None
+    technician_id: str | None = None
+    priority: Literal['normal','high','urgent'] | None = None
+    due_date: str | None = None
+    @field_validator('due_date')
+    @classmethod
+    def valid_date(cls, v):
+        if v:
+            from datetime import date
+            date.fromisoformat(v)
+        return v
+
+class AssistantTurn(Input):
+    role: Literal['user','assistant']
+    content: str = Field(min_length=1, max_length=2000)
+
+class AssistantCommand(Input):
+    messages: list[AssistantTurn] = Field(min_length=1, max_length=12)
+    @field_validator('messages')
+    @classmethod
+    def ends_with_user(cls, v):
+        if v[0].role != 'user' or v[-1].role != 'user': raise ValueError('A conversa deve começar e terminar com uma mensagem do usuário')
+        return v
+
+class AssistantExecute(Input):
+    token: str = Field(min_length=10, max_length=8000)
+
 class ServiceInput(Input):
     name: str = Field(min_length=2, max_length=150)
     price: float = Field(ge=0, le=10000000)

@@ -1,13 +1,15 @@
 import React,{useState,useEffect} from 'react';
 import {useSearchParams,useNavigate} from 'react-router-dom';
-import {Plus,LayoutGrid,List,Clock,User,AlertTriangle,Zap,FolderOpen,FileText,MoreHorizontal,ChevronRight,Play,Send,CheckCircle2,Truck,Eye} from 'lucide-react';
-import {api,Order,date,money,errorText,statuses,transitions} from '../lib/api';
+import {Plus,LayoutGrid,List,Clock,User,AlertTriangle,Zap,FolderOpen,FileText,MoreHorizontal,ChevronRight,Eye} from 'lucide-react';
+import {api,Order,date,money,errorText,statuses} from '../lib/api';
 import {useSession} from '../lib/session';
 import {useTexts} from '../lib/texts';
 import {PageHead,Btn,SearchBox,Avatar,Select,Loading,Empty} from '../components/Common';
 import {OrderTable} from '../components/OrderTable';
+import {nextActions as allowedActions,actionLabel,actionIcons as sharedIcons} from '../components/orderActions';
 import {OrderForm} from '../components/OrderForm';
 import {toast} from 'sonner';
+import {useDataChanged} from '../lib/dataEvents';
 
 type Column = {id:string;label:string;statuses:string[];color:string;shortLabel:string};
 
@@ -24,15 +26,15 @@ const statusColors:Record<string,string> = {
   paid:'#4cd18c',in_progress:'#a37cec',completed:'#38cf9b',delivered:'#90a2b6',rejected:'#f0788b',cancelled:'#f0788b'
 };
 
-const actionLabels:Record<string,string>={diagnosis:'Iniciar diagnóstico',awaiting:'Enviar para aprovação',awaiting_payment:'Confirmar pagamento',paid:'Iniciar execução',in_progress:'Iniciar execução',completed:'Concluir serviço',delivered:'Registrar entrega'};
-const actionIcons:Record<string,any>={diagnosis:Play,awaiting:Send,awaiting_payment:CheckCircle2,paid:Play,in_progress:Play,completed:CheckCircle2,delivered:Truck};
 
-function FolderCard({order,column,onOpen,menuOpen,onToggleMenu,onAction,busy,labels}:{order:Order;column:Column;onOpen:()=>void;menuOpen:boolean;onToggleMenu:()=>void;onAction:(status:string)=>void;busy:boolean;labels:Record<string,string>}){
+function FolderCard({order,column,onOpen,menuOpen,onToggleMenu,onAction,busy}:{order:Order;column:Column;onOpen:()=>void;menuOpen:boolean;onToggleMenu:()=>void;onAction:(status:string)=>void;busy:boolean}){
+  const {session}=useSession();
+  const t=useTexts();
   const accent=statusColors[order.status]||column.color;
   const isOverdue=Boolean(order.due_date&&new Date(order.due_date).getTime()<Date.now());
   const client=(order.client_name||'Cliente não informado').split(' ').map((n:string)=>n.charAt(0).toUpperCase()+n.slice(1).toLowerCase()).join(' ');
   const priorityLabel=order.priority==='urgent'?'Urgente':order.priority==='high'?'Alta':'';
-  const nextActions=(transitions[order.status]||[]).filter(next=>next!=='cancelled');
+  const nextActions=allowedActions(order,session.user.role);
   return <article
     className="order-folder-card"
     data-testid={`folder-order-${order.number}`}
@@ -50,7 +52,7 @@ function FolderCard({order,column,onOpen,menuOpen,onToggleMenu,onAction,busy,lab
         <button type="button" className={`folder-menu${menuOpen?' active':''}`} aria-label={`Gerir OS ${order.number}`} aria-expanded={menuOpen} onClick={(e)=>{e.stopPropagation();onToggleMenu();}}><MoreHorizontal size={15}/></button>
         {menuOpen&&<div className="folder-actions-menu" onClick={(e)=>e.stopPropagation()}>
           <button type="button" className="folder-action-item" disabled={busy} onClick={onOpen}><Eye size={13}/>Abrir detalhes</button>
-          {nextActions.map(next=>{const Icon=actionIcons[next]||ChevronRight;return <button type="button" className="folder-action-item" disabled={busy} key={next} onClick={()=>onAction(next)}><Icon size={13}/>{busy?'Atualizando...':labels[next]||statuses[next]}</button>;})}
+          {nextActions.map(next=>{const Icon=sharedIcons[next]||ChevronRight;return <button type="button" className="folder-action-item" disabled={busy} key={next} onClick={()=>onAction(next)}><Icon size={13}/>{busy?'Atualizando...':actionLabel(next,order.status,t)}</button>;})}
         </div>}
       </span>
     </span>
@@ -75,7 +77,6 @@ function FolderCard({order,column,onOpen,menuOpen,onToggleMenu,onAction,busy,lab
 export default function Orders(){
   const {session}=useSession();
   const t=useTexts();
-  const actionText={...actionLabels,diagnosis:t.start_diagnosis,delivered:t.deliver_action};
   const kanbanColumns=baseColumns.map(c=>({...c,label:(c.id==='entry'?t.entry_column:t.column_labels[c.id])||c.label,shortLabel:t.column_labels[c.id]||c.shortLabel}));
   const [params,setParams]=useSearchParams();
   const [orders,setOrders]=useState<Order[]>([]);
@@ -89,6 +90,7 @@ export default function Orders(){
   const navigate=useNavigate();
   const load=()=>api.get('/orders').then(r=>{setOrders(r.data);setLoaded(true);}).catch(e=>toast.error(errorText(e)));
   useEffect(()=>{load();},[]);
+  useDataChanged(load);
   useEffect(()=>{const close=()=>setOpenMenu(null);document.addEventListener('click',close);return()=>document.removeEventListener('click',close);},[]);
   const changeStatus=async(order:Order,nextStatus:string)=>{setBusyAction(order.id);try{await api.post(`/orders/${order.id}/status`,{status:nextStatus});toast.success(`OS #${order.number}: ${statuses[nextStatus]||'Status atualizado'}`);setOpenMenu(null);await load();}catch(e){toast.error(errorText(e));}finally{setBusyAction(null);}};
   const filtered=orders.filter(o=>(!status||kanbanColumns.find(c=>c.id===status)?.statuses.includes(o.status))&&(!mine||o.technician_id===session.user.id)&&`${o.number} ${o.client_name} ${o.item}`.toLowerCase().includes(search.toLowerCase()));
@@ -107,7 +109,7 @@ export default function Orders(){
         <button data-testid="kanban-view-button" className={view==='kanban'?'selected':''} onClick={()=>setView('kanban')}><LayoutGrid size={15}/><span>Kanban</span></button>
       </div>
     </div>
-    {!loaded?<Loading/>:view==='list'?<OrderTable orders={filtered}/>:<div className="kanban" data-testid="orders-kanban">{kanbanColumns.filter(c=>status?c.id===status:c.id!=='delivered'||filtered.some(o=>c.statuses.includes(o.status))).map(c=><section className="kanban-column folder-kanban-column" key={c.id} style={{'--col-color':c.color} as React.CSSProperties}><div className="kanban-title" data-testid={`kanban-column-${c.id}`}><span className="kanban-title-dot" style={{background:c.color}}/>{c.label}<span>{filtered.filter(o=>c.statuses.includes(o.status)).length}</span></div><div className="kanban-cards-scroll folder-kanban-scroll">{filtered.filter(o=>c.statuses.includes(o.status)).map(o=><FolderCard key={o.id} order={o} column={c} labels={actionText} busy={busyAction===o.id} menuOpen={openMenu===o.id} onToggleMenu={()=>setOpenMenu(openMenu===o.id?null:o.id)} onAction={(next)=>changeStatus(o,next)} onOpen={()=>navigate(`/orders/${o.id}`)}/>)}</div></section>)}</div>}
+    {!loaded?<Loading/>:view==='list'?<OrderTable orders={filtered} onChanged={load}/>:<div className="kanban" data-testid="orders-kanban">{kanbanColumns.filter(c=>status?c.id===status:c.id!=='delivered'||filtered.some(o=>c.statuses.includes(o.status))).map(c=><section className="kanban-column folder-kanban-column" key={c.id} style={{'--col-color':c.color} as React.CSSProperties}><div className="kanban-title" data-testid={`kanban-column-${c.id}`}><span className="kanban-title-dot" style={{background:c.color}}/>{c.label}<span>{filtered.filter(o=>c.statuses.includes(o.status)).length}</span></div><div className="kanban-cards-scroll folder-kanban-scroll">{filtered.filter(o=>c.statuses.includes(o.status)).map(o=><FolderCard key={o.id} order={o} column={c} busy={busyAction===o.id} menuOpen={openMenu===o.id} onToggleMenu={()=>setOpenMenu(openMenu===o.id?null:o.id)} onAction={(next)=>changeStatus(o,next)} onOpen={()=>navigate(`/orders/${o.id}`)}/>)}</div></section>)}</div>}
     <OrderForm open={params.get('new')==='1'} onClose={()=>setParams({})}/>
   </>;
 }

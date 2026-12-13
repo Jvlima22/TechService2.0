@@ -129,9 +129,9 @@ export const SearchBox = ({value, onChange, placeholder = 'Buscar...', id = 'sea
   </div>
 );
 
-export const Modal = ({open, onClose, title, children, id = 'form-modal', description}: any) => (
+export const Modal = ({open, onClose, title, children, id = 'form-modal', description, className = ''}: any) => (
   <TypedDialog open={open} onOpenChange={(value: boolean) => !value && onClose()}>
-    <TypedDialogContent data-testid={id} className="app-modal">
+    <TypedDialogContent data-testid={id} className={`app-modal ${className}`.trim()}>
       <TypedDialogHeader className="">
         <TypedDialogTitle data-testid={`${id}-title`}>{title}</TypedDialogTitle>
         <TypedDialogDescription
