@@ -1,6 +1,7 @@
 import logging
 from fastapi import APIRouter, Request, HTTPException
 from core import db, now, audit
+from webhook_auth import verify_asaas
 
 router = APIRouter(prefix='/api/webhooks')
 
@@ -9,12 +10,16 @@ async def asaas_webhook(request: Request):
     """
     Public webhook endpoint for receiving Asaas payment events.
     """
+    # Autentica antes de ler o corpo (token do painel do Asaas).
+    verify_asaas(request.headers)
     try:
         data = await request.json()
     except Exception:
         raise HTTPException(400, 'Payload JSON inválido')
+    if not isinstance(data, dict):
+        raise HTTPException(400, 'Payload JSON inválido')
 
-    logging.info(f"Asaas Webhook received: {data}")
+    logging.info('Asaas webhook recebido: evento=%s', data.get('event'))
 
     event = data.get('event')
     payment = data.get('payment', {})

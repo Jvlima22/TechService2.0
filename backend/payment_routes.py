@@ -1,7 +1,9 @@
 import os
+import json
 import logging
 from fastapi import APIRouter, Request, HTTPException, Depends
 from core import db, now, Repo, principal, require, audit
+from webhook_auth import verify_cakto
 
 router = APIRouter(prefix='/api/payment')
 
@@ -18,12 +20,18 @@ async def cakto_webhook(request: Request):
     Public webhook endpoint for receiving Cakto payment events.
     Supports purchase.approved, subscription.active, subscription.canceled, etc.
     """
+    raw = await request.body()
     try:
-        data = await request.json()
+        data = json.loads(raw)
     except Exception:
+        data = None
+    # Autentica antes de qualquer outra coisa (assinatura HMAC ou secret).
+    verify_cakto(raw, request.headers, data)
+    if not isinstance(data, dict):
         raise HTTPException(400, 'Payload JSON inválido')
 
-    logging.info(f"Cakto Webhook received: {data}")
+    # Só o tipo do evento vai para o log: o payload tem dados do comprador e o secret.
+    logging.info('Cakto webhook recebido: evento=%s', data.get('event') or data.get('type'))
 
     # Extract event type and status
     event = data.get('event') or data.get('type') or data.get('status')
@@ -56,7 +64,7 @@ async def cakto_webhook(request: Request):
             company = await db.companies.find_one({'id': user['company_id']})
 
     if not company:
-        logging.warning(f"Cakto Webhook: Empresa não encontrada para custom_id={custom_id}, email={buyer_email}")
+        logging.warning('Cakto webhook: empresa não encontrada para o evento')
         return {'status': 'ignored', 'message': 'Empresa não encontrada no sistema'}
 
     company_id = company['id']
