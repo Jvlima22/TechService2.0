@@ -7,6 +7,7 @@ import {toast} from 'sonner';
 
 type Action={token:string;kind:string;title:string;details:string[];danger:boolean;state:'pending'|'running'|'done'|'dismissed';link?:string};
 type Msg={role:'user'|'assistant';content:string;actions?:Action[]};
+type Session={r:any;text:string;done:boolean;warned:boolean;timer:number};
 
 // Outros botões (ex.: o do topo no celular) abrem o painel por este evento.
 const OPEN_ASSISTANT='tech-service:open-assistant';
@@ -26,13 +27,17 @@ export function VoiceAssistant(){
  const [busy,setBusy]=useState(false);
  const [listening,setListening]=useState(false);
  const history=useRef<Msg[]>([]);history.current=messages;
- const recognition=useRef<any>(null);
- const heard=useRef('');
+ // Uma "sessão" por toque no microfone. Cada sessão cria um reconhecedor novo e é encerrada
+ // por nós (resultado final, silêncio, toque em parar ou tempo esgotado), sem depender só do
+ // onend do navegador: alguns (Safari no iPhone, Chrome no Android) às vezes não o disparam,
+ // ou nunca marcam o resultado como final, e o microfone ficava preso em "ouvindo".
+ const session=useRef<Session|null>(null);
+ const sendRef=useRef<(t:string)=>void>(()=>{});
  const body=useRef<HTMLDivElement>(null);
  const navigate=useNavigate();
 
  useEffect(()=>{body.current?.scrollTo({top:body.current.scrollHeight,behavior:'smooth'});},[messages,busy]);
- useEffect(()=>()=>recognition.current?.abort(),[]);
+ useEffect(()=>()=>{if(session.current)finish(session.current,false);},[]);
  useEffect(()=>{const show=()=>setOpen(true);window.addEventListener(OPEN_ASSISTANT,show);return()=>window.removeEventListener(OPEN_ASSISTANT,show);},[]);
 
  const send=async(raw:string)=>{
@@ -41,7 +46,7 @@ export function VoiceAssistant(){
   setMessages(next);setInput('');setBusy(true);
   let turns=next.slice(-12);while(turns.length&&turns[0].role!=='user')turns=turns.slice(1);
   try{
-   const r=await api.post('/assistant/command',{messages:turns.map(toHistory)});
+   const r=await api.post('/assistant/command',{messages:turns.map(toHistory)},{timeout:90000});
    setMessages(h=>[...h,{role:'assistant',content:r.data.reply,actions:(r.data.actions||[]).map((a:any)=>({...a,state:'pending'}))}]);
   }catch(e){setMessages(h=>[...h,{role:'assistant',content:errorText(e)}]);}
   finally{setBusy(false);}
@@ -54,14 +59,50 @@ export function VoiceAssistant(){
   catch(e){setAction(a.token,{state:'pending'});toast.error(errorText(e));}
  };
 
- const listen=()=>{
-  if(listening){recognition.current?.stop();return;}
+ sendRef.current=send;
+
+ // Encerra a sessão uma única vez: solta o reconhecedor, libera o botão e envia o que foi ouvido.
+ const finish=(s:Session,deliver=true)=>{
+  if(s.done)return;s.done=true;clearTimeout(s.timer);
+  s.r.onresult=s.r.onerror=s.r.onend=null;
+  try{s.r.abort();}catch{}
+  if(session.current===s){session.current=null;setListening(false);}
+  if(!deliver)return;
+  const text=s.text.trim();
+  if(text)sendRef.current(text);
+  else if(!s.warned)toast.error('Não ouvi nada. Toque no microfone e fale de novo.');
+ };
+ const wait=(s:Session,ms:number)=>{clearTimeout(s.timer);s.timer=window.setTimeout(()=>finish(s),ms);};
+
+ const listen=(retry=false)=>{
+  const current=session.current;
+  if(current){try{current.r.stop();}catch{}wait(current,1200);return;}
   if(!Recognition){toast.error('Seu navegador não reconhece voz. Use o Chrome ou digite o comando.');return;}
-  const r=new Recognition();r.lang='pt-BR';r.interimResults=true;r.continuous=false;heard.current='';
-  r.onresult=(e:any)=>{let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;setInput(t);heard.current=e.results[e.results.length-1].isFinal?t:'';};
-  r.onerror=(e:any)=>{if(e.error==='not-allowed'||e.error==='service-not-allowed')toast.error('Permita o uso do microfone no navegador para falar com o assistente.');else if(e.error!=='no-speech'&&e.error!=='aborted')toast.error('Não consegui ouvir. Tente de novo.');};
-  r.onend=()=>{setListening(false);recognition.current=null;if(heard.current.trim())send(heard.current);};
-  recognition.current=r;setListening(true);r.start();
+  const r=new Recognition();r.lang='pt-BR';r.interimResults=true;r.continuous=false;
+  const s:Session={r,text:'',done:false,warned:false,timer:0};
+  r.onresult=(e:any)=>{
+   if(s.done)return;
+   let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;
+   s.text=t;setInput(t);
+   // Resultado final: envia na hora. Sem final, envia o que ouviu após uma pausa.
+   if(e.results[e.results.length-1].isFinal)finish(s);else wait(s,3000);
+  };
+  r.onerror=(e:any)=>{
+   if(s.done)return;
+   if(e.error==='not-allowed'||e.error==='service-not-allowed'){s.warned=true;toast.error('Permita o uso do microfone no navegador para falar com o assistente.');finish(s,false);return;}
+   if(e.error!=='no-speech'&&e.error!=='aborted'&&!s.text.trim()){s.warned=true;toast.error('Não consegui ouvir. Tente de novo.');}
+   finish(s);
+  };
+  r.onend=()=>finish(s);
+  session.current=s;setListening(true);
+  try{r.start();}
+  catch{
+   // Um reconhecedor anterior ainda não liberou o microfone: tenta de novo uma vez.
+   s.warned=true;finish(s,false);
+   if(!retry)window.setTimeout(()=>listen(true),400);else toast.error('Não consegui ligar o microfone. Tente de novo.');
+   return;
+  }
+  wait(s,10000);  // nada ouvido em 10 s: encerra em vez de ficar preso em "ouvindo"
  };
 
  return <>
@@ -69,7 +110,7 @@ export function VoiceAssistant(){
   {open&&<section className="assistant-panel" data-testid="assistant-panel" aria-label="Assistente de voz">
    <header className="assistant-head">
     <span className="assistant-title"><Sparkles size={15}/>Assistente</span>
-    <button className="icon-btn" aria-label="Fechar assistente" title="Fechar" onClick={()=>{recognition.current?.abort();setOpen(false);}}><X size={16}/></button>
+    <button className="icon-btn" aria-label="Fechar assistente" title="Fechar" onClick={()=>{if(session.current)finish(session.current,false);setOpen(false);}}><X size={16}/></button>
    </header>
    <div className="assistant-body" ref={body}>
     {!messages.length&&<div className="assistant-empty">
@@ -92,7 +133,7 @@ export function VoiceAssistant(){
     {busy&&<div className="assistant-msg assistant"><p className="assistant-typing"><i/><i/><i/></p></div>}
    </div>
    <form className="assistant-input" onSubmit={e=>{e.preventDefault();send(input);}}>
-    <button type="button" className={`assistant-mic${listening?' listening':''}`} data-testid="assistant-mic" onClick={listen} disabled={busy} aria-label={listening?'Parar de ouvir':'Falar comando'} title={listening?'Parar de ouvir':'Falar comando'}>{listening?<Square size={16}/>:<Mic size={18}/>}</button>
+    <button type="button" className={`assistant-mic${listening?' listening':''}`} data-testid="assistant-mic" onClick={()=>listen()} disabled={busy} aria-label={listening?'Parar de ouvir':'Falar comando'} title={listening?'Parar de ouvir':'Falar comando'}>{listening?<Square size={16}/>:<Mic size={18}/>}</button>
     <textarea value={input} rows={1} placeholder={listening?'Ouvindo...':'Fale ou digite um comando'} aria-label="Comando para o assistente" data-testid="assistant-input" onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send(input);}}}/>
     <button type="submit" className="assistant-send" disabled={busy||!input.trim()} aria-label="Enviar comando" title="Enviar"><Send size={16}/></button>
    </form>
