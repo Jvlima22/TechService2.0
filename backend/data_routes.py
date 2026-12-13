@@ -8,6 +8,7 @@ from models import ServiceInput, ClientInput, UserInput, CustomField, CompanyInp
 from auth_routes import hash_password, public_user
 from templates import STATUSES
 import pix
+from plans import limits
 router=APIRouter(prefix='/api')
 
 @router.get('/clients',response_model=list[DocResponse])
@@ -48,7 +49,8 @@ async def users(p=Depends(require('read'))):
     return [{'id':u['id'],'name':u['name'],'role':u['role']} for u in data]
 @router.post('/users')
 async def add_user(data:UserInput,p=Depends(require('users'))):
-    repo=Repo(p)
+    repo=Repo(p); company=await repo.one('companies'); allowed=limits(company)['users_limit']
+    if len(await repo.find('users',{'active':True})) >= allowed: raise HTTPException(422,f'Seu plano permite até {allowed} usuários. Faça upgrade em Planos para adicionar mais.')
     try: u=await repo.insert('users',{'name':data.name,'email':str(data.email).lower(),'password_hash':hash_password(data.password),'role':data.role,'active':True})
     except DuplicateKeyError: raise HTTPException(409,'Este e-mail já faz parte da equipe')
     await audit(p,'user_created',f"{data.name} adicionado à equipe como {data.role}")
@@ -66,14 +68,15 @@ async def custom_field(data:CustomField,p=Depends(require('settings'))):
     repo=Repo(p); company=await repo.one('companies')
     if any(f['name'].casefold()==data.name.casefold() for f in company['custom_fields']): raise HTTPException(409,'Já existe um campo com esse nome')
     if data.type=='select' and (not data.options or any(not o.strip() for o in data.options)): raise HTTPException(422,'Informe as opções da lista')
-    field={**data.model_dump(),'id':uid()};result=await repo.push_field(field)
-    if not result.modified_count: raise HTTPException(422,'Limite de 5 campos personalizados atingido')
+    allowed=limits(company)['custom_fields_limit']
+    field={**data.model_dump(),'id':uid()};result=await repo.push_field(field,allowed)
+    if not result.modified_count: raise HTTPException(422,f'Seu plano permite até {allowed} campos personalizados. Faça upgrade em Planos para adicionar mais.')
     await audit(p,'field_created',f"Campo {data.name} adicionado")
     return field
 @router.get('/integrations')
 async def integrations(p=Depends(require('settings'))):
     from notifications import configured
-    return {'whatsapp':configured('whatsapp'),'email':configured('email'),'storage':bool(os.environ.get('EMERGENT_LLM_KEY'))}
+    return {'whatsapp':configured('whatsapp'),'email':configured('email'),'storage':True}
 
 @router.get('/payment-settings')
 async def payment_settings(p=Depends(require('settings'))):

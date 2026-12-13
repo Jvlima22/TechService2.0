@@ -82,3 +82,11 @@ Variáveis (backend):
 Pelo menos uma das chaves é obrigatória; sem nenhuma o assistente responde que não está configurado.
 
 Registros excluídos (pela tela ou pelo assistente) ficam guardados na coleção `deleted_records`. Testes: `pip install mongomock-motor pytest` e `pytest tests/test_assistant.py`.
+## Testes
+
+```powershell
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
+```
+
+Os testes usam um MongoDB em memória e não chamam serviços externos. Veja também `docs/IMPLANTACAO-FASES-0-1.md`.

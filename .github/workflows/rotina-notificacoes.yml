@@ -1,0 +1,32 @@
+# Reenvia notificações pendentes e expira orçamentos vencidos a cada 15 minutos.
+# A Vercel no plano Hobby só agenda uma execução por dia (vercel.json); este workflow cobre o intervalo menor.
+# Para ativar, cadastre em Settings > Secrets and variables > Actions:
+#   TECHSERVICE_URL  endereço público do sistema, por exemplo https://app.seudominio.com.br
+#   CRON_SECRET      o mesmo valor configurado na Vercel
+# Sem esses segredos o workflow termina sem fazer nada.
+name: Rotina de notificações
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rotina:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Chamar a rotina agendada
+        env:
+          TECHSERVICE_URL: ${{ secrets.TECHSERVICE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$TECHSERVICE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "TECHSERVICE_URL ou CRON_SECRET não configurados; nada a fazer."
+            exit 0
+          fi
+          curl --fail-with-body --silent --show-error --max-time 120 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${TECHSERVICE_URL%/}/api/cron/notifications"

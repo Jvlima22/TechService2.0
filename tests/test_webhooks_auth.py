@@ -106,10 +106,23 @@ def status(env):
     return asyncio.run(env['db'].orders.find_one({'id': env['order_id']}))['status']
 
 
-def test_asaas_valid_token_confirms_payment(env):
+def test_asaas_valid_token_confirms_payment(env, monkeypatch):
+    # Com o token certo, o pagamento ainda é conferido na API do Asaas da empresa antes de valer.
+    import asaas, orders
+    asyncio.run(env['db'].companies.update_one({'id': env['company_id']}, {'$set': {'payment_settings': {'gateway_provider': 'asaas', 'gateway_api_key': '$aact_hmlg_teste'}}}))
+    asyncio.run(env['db'].orders.update_one({'id': env['order_id']}, {'$set': {'total': 100.0, 'paid': 0, 'payments': [], 'version': 1}}))
+
+    async def get_payment(self, payment_id):
+        return {'id': payment_id, 'status': 'CONFIRMED', 'value': 100.0, 'externalReference': f"TS_ORDER_{env['order_id']}"}
+
+    async def notify(*args, **kwargs):
+        return None
+    monkeypatch.setattr(asaas.AsaasClient, 'get_payment', get_payment)
+    monkeypatch.setattr(orders, 'notify', notify)
     r = env['client'].post('/api/webhooks/asaas', json=asaas_event(env), headers={'asaas-access-token': ASAAS_TOKEN})
     assert r.status_code == 200, r.text
-    assert status(env) == 'in_progress'
+    assert r.json()['status'] == 'success'
+    assert status(env) == 'paid'
 
 
 @pytest.mark.parametrize('headers', [{}, {'asaas-access-token': 'errado'}, {'access_token': ASAAS_TOKEN}])

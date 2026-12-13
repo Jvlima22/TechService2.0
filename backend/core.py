@@ -56,8 +56,15 @@ def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()
 # ele guarda tokens do gateway e OAuth (payment_settings) e caminhos internos.
 PUBLIC_COMPANY_FIELDS = ('id','company_id','name','code','niche','custom_fields','demo','counter','logo_url','created_at','plan','plan_name','plan_status','users_limit','subscription_updated_at')
 def public_company(company):
-    return {k: company[k] for k in PUBLIC_COMPANY_FIELDS if k in company}
+    from plans import limits  # limites do plano vigente, para a tela saber até onde vai
+    plan = limits(company)
+    return {**{k: company[k] for k in PUBLIC_COMPANY_FIELDS if k in company}, 'users_limit': plan['users_limit'], 'custom_fields_limit': plan['custom_fields_limit']}
 def uid(): return str(uuid.uuid4())
+
+def public_url(request=None):
+    """Endereço público do app para links enviados ao cliente. APP_URL tem prioridade; depois FRONTEND_URL; por fim o próprio domínio da requisição."""
+    base = os.environ.get('APP_URL') or os.environ.get('FRONTEND_URL') or (str(request.base_url) if request is not None else '')
+    return base.strip().rstrip('/')
 
 class Repo:
     """All tenant-owned data access must pass this company-scoped repository."""
@@ -76,8 +83,9 @@ class Repo:
         return doc
     async def update(self, collection, query, values):
         return await db[collection].update_one(self.scope(query), {'$set': values})
-    async def push_field(self, field):
-        return await db.companies.update_one(self.scope({'$expr': {'$lt': [{'$size': '$custom_fields'}, 5]}}), {'$push': {'custom_fields': field}})
+    async def push_field(self, field, limit):
+        # A condição de tamanho fica na própria atualização para duas requisições simultâneas não passarem do limite.
+        return await db.companies.update_one(self.scope({f'custom_fields.{limit - 1}': {'$exists': False}}), {'$push': {'custom_fields': field}})
     async def counter(self):
         doc = await db.companies.find_one_and_update(self.scope(), {'$inc': {'counter': 1}}, projection={'_id': 0}, return_document=True)
         return doc['counter']

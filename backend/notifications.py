@@ -10,6 +10,9 @@ from templates import STATUSES, status_label
 from email_templates import email_content
 router=APIRouter(prefix='/api')
 
+def RESEND_API_URL(): return os.environ.get('RESEND_API_URL') or 'https://api.resend.com'
+def TWILIO_API_URL(): return os.environ.get('TWILIO_API_URL') or 'https://api.twilio.com/2010-04-01'
+
 def configured(channel):
     keys=['TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_WHATSAPP_FROM','TWILIO_CONTENT_SID'] if channel=='whatsapp' else ['RESEND_API_KEY','RESEND_FROM_EMAIL']
     return all(os.environ.get(k) for k in keys)
@@ -32,20 +35,20 @@ async def send(notification):
         if n['channel']=='email':
             payload={'from':os.environ['RESEND_FROM_EMAIL'],'to':[n['recipient']],'subject':n.get('subject') or f"Atualização da OS #{n['order_number']}",'text':n['text']}
             if n.get('html'): payload['html']=n['html']
-            r=await http.post(f"{os.environ['RESEND_API_URL']}/emails",headers={'Authorization':f"Bearer {os.environ['RESEND_API_KEY']}",'Idempotency-Key':n['id']},json=payload)
+            r=await http.post(f"{RESEND_API_URL()}/emails",headers={'Authorization':f"Bearer {os.environ['RESEND_API_KEY']}",'Idempotency-Key':n['id']},json=payload)
             r.raise_for_status(); return r.json()['id'],'accepted'
         phone=''.join(x for x in n['recipient'] if x.isdigit())
         if not n['recipient'].startswith('+'): raise ValueError('Telefone precisa incluir + e código do país')
         sid=os.environ['TWILIO_ACCOUNT_SID']
-        r=await http.post(f"{os.environ['TWILIO_API_URL']}/Accounts/{sid}/Messages.json",auth=(sid,os.environ['TWILIO_AUTH_TOKEN']),data={'From':os.environ['TWILIO_WHATSAPP_FROM'],'To':f'whatsapp:+{phone}','ContentSid':os.environ['TWILIO_CONTENT_SID'],'ContentVariables':json.dumps({'1':n['client_name'],'2':str(n['order_number']),'3':STATUSES[n['order_status']],'4':n['link'] or 'Entre em contato com a empresa'})})
+        r=await http.post(f"{TWILIO_API_URL()}/Accounts/{sid}/Messages.json",auth=(sid,os.environ['TWILIO_AUTH_TOKEN']),data={'From':os.environ['TWILIO_WHATSAPP_FROM'],'To':f'whatsapp:+{phone}','ContentSid':os.environ['TWILIO_CONTENT_SID'],'ContentVariables':json.dumps({'1':n['client_name'],'2':str(n['order_number']),'3':STATUSES[n['order_status']],'4':n['link'] or 'Entre em contato com a empresa'})})
         r.raise_for_status();return r.json()['sid'],'accepted'
 
 async def delivery(n):
     async with httpx.AsyncClient(timeout=15) as http:
         if n['channel']=='email':
-            r=await http.get(f"{os.environ['RESEND_API_URL']}/emails/{n['provider_id']}",headers={'Authorization':f"Bearer {os.environ['RESEND_API_KEY']}"});r.raise_for_status();state=r.json().get('last_event','')
+            r=await http.get(f"{RESEND_API_URL()}/emails/{n['provider_id']}",headers={'Authorization':f"Bearer {os.environ['RESEND_API_KEY']}"});r.raise_for_status();state=r.json().get('last_event','')
             return 'delivered' if state in ['delivered','opened','clicked'] else 'failed' if state in ['bounced','failed','complained'] else 'accepted'
-        sid=os.environ['TWILIO_ACCOUNT_SID'];r=await http.get(f"{os.environ['TWILIO_API_URL']}/Accounts/{sid}/Messages/{n['provider_id']}.json",auth=(sid,os.environ['TWILIO_AUTH_TOKEN']));r.raise_for_status();state=r.json().get('status','')
+        sid=os.environ['TWILIO_ACCOUNT_SID'];r=await http.get(f"{TWILIO_API_URL()}/Accounts/{sid}/Messages/{n['provider_id']}.json",auth=(sid,os.environ['TWILIO_AUTH_TOKEN']));r.raise_for_status();state=r.json().get('status','')
         return 'delivered' if state in ['delivered','read'] else 'failed' if state in ['failed','undelivered'] else 'accepted'
 
 async def process_company(company_id):
@@ -95,11 +98,24 @@ async def run_maintenance():
             except HTTPException: pass
         await process_company(c['company_id'])
 
-@router.post('/cron/notifications')
-async def cron(request:Request,tasks:BackgroundTasks):
-    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+def cron_authorized(request):
+    """A Vercel envia "Authorization: Bearer <CRON_SECRET>" nas execuções agendadas; WEBHOOK_CRON_SECRET segue aceito por compatibilidade."""
+    secrets_ok=[v for v in (os.environ.get('CRON_SECRET'),os.environ.get('WEBHOOK_CRON_SECRET')) if v]
+    if not secrets_ok: raise HTTPException(503,'Configure CRON_SECRET para habilitar a rotina agendada')
     auth=request.headers.get('Authorization','')
-    if not auth.startswith('Bearer ') or not secrets.compare_digest(auth[7:],os.environ['WEBHOOK_CRON_SECRET']):raise HTTPException(401,'Não autorizado')
+    if not auth.startswith('Bearer ') or not any(secrets.compare_digest(auth[7:],v) for v in secrets_ok): raise HTTPException(401,'Não autorizado')
+
+@router.get('/cron/notifications')
+async def cron_scheduled(request:Request):
+    # Em funções serverless o trabalho em segundo plano pode ser interrompido depois da resposta,
+    # por isso a rotina roda antes de responder. É idempotente: rodar duas vezes não reenvia nada já enviado.
+    cron_authorized(request)
+    await run_maintenance()
+    return {'ok':True}
+
+@router.post('/cron/notifications')
+async def cron(request:Request):
+    cron_authorized(request)
     try:
         body=await request.json()
         run_id=request.headers.get('X-Webhook-Id') or body.get('run_id')
@@ -108,4 +124,4 @@ async def cron(request:Request,tasks:BackgroundTasks):
     from pymongo.errors import DuplicateKeyError
     try:await db.cron_runs.insert_one({'run_id':run_id,'created_at':now()})
     except DuplicateKeyError:return {'accepted':True,'duplicate':True}
-    tasks.add_task(run_maintenance);return {'accepted':True}
+    await run_maintenance();return {'accepted':True}

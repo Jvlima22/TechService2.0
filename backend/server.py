@@ -54,6 +54,7 @@ async def lifespan(app):
     close_clients()
 
 app=FastAPI(title='Tech Service API',lifespan=lifespan)
+# Em produção o frontend e a API ficam no mesmo domínio, então CORS só importa em desenvolvimento ou com domínios separados.
 cors_origins = os.environ.get('CORS_ORIGINS', 'http://localhost:3000').split(',')
 app.add_middleware(CORSMiddleware,allow_origins=[origin.strip() for origin in cors_origins if origin.strip()],allow_credentials=False,allow_methods=['GET','POST','PUT','DELETE','OPTIONS'],allow_headers=['Authorization','Content-Type'])
 
