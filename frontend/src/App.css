@@ -4519,4 +4519,4 @@ select {
 .file-upload-label input[type=file]{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
 .file-upload-label{position:relative;cursor:pointer}
 /* Logo da empresa na barra lateral */
-.company-avatar.has-logo{object-fit:cover;padding:0}
+.company-avatar.has-logo{object-fit:contain;padding:0;background:none;border:0;border-radius:0;box-shadow:none}
