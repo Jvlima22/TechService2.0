@@ -77,16 +77,9 @@ def button(link, label):
             f'color:#ffffff;text-decoration:none;border-radius:10px;">{escape(label)}</a></td></tr></table>')
 
 
-def header(company_name='', company_logo=''):
-    """Logo da empresa (quadrado, em moldura branca) com o nome; sem logo, o da Tech Service."""
-    if company_logo:
-        logo = escape(company_logo, quote=True)
-        inner = (f'<table role="presentation" cellspacing="0" cellpadding="0" border="0"><tr>'
-                 f'<td style="padding-right:14px;"><img src="{logo}" width="48" height="48" alt="" '
-                 f'style="display:block;width:48px;height:48px;border-radius:12px;border:0;"></td>'
-                 f'<td style="font-family:{FONT};font-size:19px;font-weight:700;color:#ffffff;line-height:1.2;">{company_name}</td>'
-                 f'</tr></table>')
-    elif brand_logo_url():
+def header():
+    """Logo branco do Tech Service, o mesmo da tela de login, em todos os e-mails."""
+    if brand_logo_url():
         inner = (f'<img src="{escape(brand_logo_url(), quote=True)}" width="208" height="40" alt="Tech Service" '
                  f'style="display:block;width:208px;height:40px;border:0;">')
     else:
@@ -190,8 +183,7 @@ def email_content(company, client, order, link='', custom_text=None, kind=None):
 
     footer = (f'Você recebeu este e-mail porque tem uma ordem de serviço com <b style="color:{INK};">{company_name}</b>.<br>'
               f'Em caso de dúvidas, fale diretamente com a {company_name}.')
-    logo = company.get('email_logo_url') or ''
-    html = layout(f'{title} · OS #{order.get("number", "")} — {message}', header(company_name, logo), ''.join(parts), footer)
+    html = layout(f'{title} · OS #{order.get("number", "")} — {message}', header(), ''.join(parts), footer)
 
     total, paid = float(order.get('total') or 0), float(order.get('paid') or 0)
     text = [f"Olá, {client.get('name') or 'Cliente'}!", '', f"{title} — OS #{order.get('number', '')}", message]

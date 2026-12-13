@@ -26,7 +26,6 @@ async def ensure_indexes():
     try:
         for col in ['companies','users','clients','orders','items','templates','notifications','audit','attachments','services']:
             await db[col].create_index([('company_id',1),('id',1)],unique=True)
-        await db.companies.create_index('logo_public_id',sparse=True)
         await db.users.create_index([('company_id',1),('email',1)],unique=True)
         await db.companies.create_index('code',unique=True)
         await db.orders.create_index([('company_id',1),('number',1)],unique=True)

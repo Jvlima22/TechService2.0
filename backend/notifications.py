@@ -16,9 +16,6 @@ def configured(channel):
 
 async def enqueue(repo,order,link='',custom_text=None,kind=None):
     company=await repo.one('companies');client=await repo.one('clients',{'id':order['client_id']})
-    from storage import email_logo_url
-    try: company['email_logo_url']=await email_logo_url(company) or company.get('email_logo_url','')
-    except Exception: logging.exception('Falha ao montar o logo do e-mail')
     for channel in ['whatsapp','email']:
         recipient=client.get('phone' if channel=='whatsapp' else 'email','')
         reason=''
