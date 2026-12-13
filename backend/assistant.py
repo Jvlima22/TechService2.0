@@ -4,9 +4,11 @@ O modelo só consulta dados e PROPÕE alterações. Cada proposta vira um token 
 usuário confirma na tela; só então /assistant/execute chama as mesmas rotas que a interface usa,
 com as permissões e o escopo da empresa do usuário logado.
 """
+import asyncio
 import json
 import logging
 import os
+import re
 from datetime import datetime, timezone, timedelta
 import httpx
 import jwt
@@ -75,7 +77,7 @@ def system_prompt(p, company):
 Os comandos chegam por voz transcrita, então nomes e números podem vir com erros de transcrição: busque por partes do nome quando não achar.
 
 Como agir:
-- Use as ferramentas para consultar antes de propor qualquer alteração. Nunca invente ids: pegue-os das buscas.
+- Use as ferramentas para consultar antes de propor qualquer alteração. Nunca invente ids: pegue-os das buscas. Para achar uma OS pelo número, busque só o número (ex.: termo "12").
 - Ferramentas de criar, editar, alterar status e excluir só PREPARAM a ação; o usuário confirma num botão na tela. Depois de preparar, diga em uma frase o que vai acontecer e peça para ele confirmar.
 - Se a busca devolver mais de um resultado possível, pergunte qual é, citando os nomes ou números. Se faltar dado obrigatório (ex.: o problema da OS), pergunte.
 - Datas relativas ("amanhã", "sexta") viram AAAA-MM-DD. Hoje é {datetime.now(timezone.utc).date().isoformat()}.
@@ -110,9 +112,10 @@ async def run_tool(name, args, p, repo, company, actions):
         rows = [c for c in await repo.find('clients', limit=2000) if term in f"{c['name']} {c.get('phone', '')} {c.get('email', '')} {c.get('document', '')}".lower()]
         return {'total': len(rows), 'clientes': [client_summary(c) for c in rows[:8]]}
     if name == 'buscar_ordens':
-        term = args.get('termo', '').strip().lower().lstrip('#'); status = args.get('status')
+        term = args.get('termo', '').strip().lower(); status = args.get('status')
+        number = re.fullmatch(r'(?:os|o\.s\.?|ordem(?: de servi[cç]o)?)?\s*(?:n(?:[º°o]|úmero|umero)?\.?)?\s*#?\s*(\d+)', term)  # "1", "#1", "OS 1", "OS nº 1"
         rows = [await order_routes.expire(repo, o) for o in await repo.find('orders', {'status': status} if status else None, limit=2000)]
-        rows = [o for o in rows if not term or term == str(o['number']) or term in f"{o['client_name']} {o['item']}".lower()]
+        rows = [o for o in rows if not term or (number and number.group(1) == str(o['number'])) or term in f"{o['client_name']} {o['item']}".lower()]
         return {'total': len(rows), 'ordens': [order_summary(o, niche) for o in rows[:10]]}
     if name == 'listar_equipe':
         return {'equipe': [{'id': u['id'], 'nome': u['name'], 'papel': u['role']} for u in await repo.find('users', {'active': True})]}
@@ -126,7 +129,8 @@ async def run_tool(name, args, p, repo, company, actions):
         if not changes: return {'erro': 'Nenhuma alteração em relação ao cadastro atual'}
         fields = {k: current.get(k, f.default) for k, f in ClientInput.model_fields.items()}
         data = ClientInput(**{**fields, **changes})
-        return propose(p, actions, 'update_client', {'client_id': current['id'], 'data': data.model_dump()}, f"Editar cliente {current['name']}", [f"{k}: {current.get(k) or '—'} → {v or '—'}" for k, v in changes.items()])
+        labels = {'name': 'Nome', 'phone': 'Telefone', 'email': 'E-mail', 'document': 'Documento', 'notes': 'Observações'}
+        return propose(p, actions, 'update_client', {'client_id': current['id'], 'data': data.model_dump()}, f"Editar cliente {current['name']}", [f"{labels[k]}: {current.get(k) or '—'} → {v or '—'}" for k, v in changes.items()])
     if name == 'excluir_cliente':
         authorize(p, 'delete'); current = await repo.one('clients', {'id': args.get('client_id', '')})
         if await repo.one('orders', {'client_id': current['id']}, required=False): return {'erro': 'Este cliente tem ordens de serviço vinculadas e não pode ser excluído'}
@@ -193,9 +197,23 @@ def gemini_schema(schema):
 
 GEMINI_TOOLS = [{'functionDeclarations': [{'name': t['name'], 'description': t['description'], **({'parameters': gemini_schema(t['input_schema'])} if t['input_schema']['properties'] else {})} for t in TOOLS]}]
 
+def retry_seconds(response):
+    """Espera sugerida pelo Gemini num 429 (RetryInfo.retryDelay, ex.: "7s"); padrão 5s."""
+    try:
+        for detail in response.json().get('error', {}).get('details', []):
+            if str(detail.get('retryDelay', '')).endswith('s'): return float(detail['retryDelay'][:-1])
+    except Exception: pass
+    return 5.0
+
 async def gemini_generate(body):
+    # O plano gratuito limita requisições por minuto: num 429 curto, espera e tenta mais uma vez.
     async with httpx.AsyncClient(timeout=45.0) as http:
-        r = await http.post(GEMINI_URL.format(model=GEMINI_MODEL), headers={'x-goog-api-key': os.environ['GEMINI_API_KEY']}, json=body)
+        for attempt in range(2):
+            r = await http.post(GEMINI_URL.format(model=GEMINI_MODEL), headers={'x-goog-api-key': os.environ['GEMINI_API_KEY']}, json=body)
+            if r.status_code != 429 or attempt: break
+            wait = retry_seconds(r)
+            if wait > 15: break
+            await asyncio.sleep(wait)
     if r.status_code == 429: raise HTTPException(429, 'Limite gratuito do assistente atingido no momento. Tente de novo em alguns minutos.')
     if r.status_code >= 400:
         logging.warning('Assistant Gemini error %s: %s', r.status_code, r.text[:500])

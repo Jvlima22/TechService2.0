@@ -80,7 +80,7 @@ def test_token_bound_to_user_and_company():
 
 def test_edit_client_keeps_other_fields(database):
     out, actions = run(tool('editar_cliente', {'client_id': 'maria', 'email': 'maria@exemplo.com'}, TECH))
-    assert actions[0]['details'] == ['email: — → maria@exemplo.com']
+    assert actions[0]['details'] == ['E-mail: — → maria@exemplo.com']
     execute(actions[0]['token'], TECH)
     client = run(database.clients.find_one({'id': 'maria'}))
     assert client['email'] == 'maria@exemplo.com' and client['phone'] == '11999990000'
@@ -166,8 +166,12 @@ def test_search_is_scoped_to_company():
 
 def test_order_search_by_number():
     order = new_order()
-    out, _ = run(tool('buscar_ordens', {'termo': f"#{order['number']}"}, TECH))
-    assert out['ordens'][0]['id'] == order['id']
+    n = order['number']
+    for term in (str(n), f'#{n}', f'OS {n}', f'os nº {n}', f'O.S. {n}', f'ordem de serviço {n}', f'OS número {n}'):
+        out, _ = run(tool('buscar_ordens', {'termo': term}, TECH))
+        assert out['total'] == 1 and out['ordens'][0]['id'] == order['id'], term
+    out, _ = run(tool('buscar_ordens', {'termo': f'OS {n}9'}, TECH))
+    assert out['total'] == 0
 
 class FakeClaude:
     """Devolve as respostas na ordem e guarda as requisições recebidas."""
@@ -254,12 +258,31 @@ def test_gemini_loop(monkeypatch, database):
 def test_gemini_rate_limit_message(monkeypatch):
     monkeypatch.setenv('GEMINI_API_KEY', 'g')
     class Response:
-        status_code = 429; text = 'quota'
-    class Client:
-        def __init__(self, **kw): pass
-        async def __aenter__(self): return self
-        async def __aexit__(self, *a): return False
-        async def post(self, *a, **kw): return Response()
+        def __init__(self, status, body): self.status_code = status; self.body = body; self.text = str(body)
+        def json(self): return self.body
+    def client_returning(*responses):
+        calls = []
+        class Client:
+            def __init__(self, **kw): pass
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            async def post(self, *a, **kw): calls.append(1); return responses[len(calls) - 1]
+        return Client, calls
+    slept = []
+    async def fake_sleep(s): slept.append(s)
+    monkeypatch.setattr(assistant.asyncio, 'sleep', fake_sleep)
+    limited = Response(429, {'error': {'details': [{'@type': 'type.googleapis.com/google.rpc.RetryInfo', 'retryDelay': '7s'}]}})
+    # 429 curto: espera o tempo sugerido e tenta de novo
+    Client, calls = client_returning(limited, Response(200, {'ok': True}))
+    monkeypatch.setattr(assistant.httpx, 'AsyncClient', Client)
+    assert run(assistant.gemini_generate({})) == {'ok': True} and slept == [7.0] and len(calls) == 2
+    # 429 de novo: mensagem clara, sem terceira tentativa
+    Client, calls = client_returning(limited, limited)
     monkeypatch.setattr(assistant.httpx, 'AsyncClient', Client)
     with pytest.raises(HTTPException) as e: run(assistant.gemini_generate({}))
-    assert e.value.status_code == 429 and 'gratuito' in e.value.detail
+    assert e.value.status_code == 429 and 'gratuito' in e.value.detail and len(calls) == 2
+    # cota diária (espera longa): falha na hora, sem prender a requisição
+    Client, calls = client_returning(Response(429, {'error': {'details': [{'retryDelay': '3600s'}]}}))
+    monkeypatch.setattr(assistant.httpx, 'AsyncClient', Client)
+    with pytest.raises(HTTPException): run(assistant.gemini_generate({}))
+    assert len(calls) == 1
