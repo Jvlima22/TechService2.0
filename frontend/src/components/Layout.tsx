@@ -1,4 +1,5 @@
 import React,{useState,useEffect,useRef} from 'react';
+import {useMobile} from '../lib/useMobile';
 import {NavLink,Outlet,useLocation,Link} from 'react-router-dom';
 import {LayoutDashboard,ClipboardList,Tags,Users,Wallet,BarChart3,Settings,ChevronsUpDown,Bell,Search,Menu,LogOut,ShieldCheck,Command,PanelRightOpen,PanelLeftOpen,Activity,ArrowUpRight as AUR,X,User,ChevronRight,Zap} from 'lucide-react';
 import {useSession} from '../lib/session';
@@ -109,7 +110,10 @@ export default function Layout(){
  const {session,logout}=useSession();
  const [mobile,setMobile]=useState(false);
  const [searchOpen,setSearchOpen]=useState(false);
- const [collapsed,setCollapsed]=useState(()=>localStorage.getItem('sidebar-collapsed')==='true');
+ const [collapsedPref,setCollapsed]=useState(()=>localStorage.getItem('sidebar-collapsed')==='true');
+ // No celular o menu é uma gaveta: recolher só vale para o desktop.
+ const narrow=useMobile();
+ const collapsed=collapsedPref&&!narrow;
  const [notifOpen,setNotifOpen]=useState(false);
  const [profileOpen,setProfileOpen]=useState(false);
  const notifRef=useRef<HTMLDivElement>(null);
@@ -222,6 +226,7 @@ export default function Layout(){
       <button type="button" className="top-search" onClick={()=>setSearchOpen(true)} data-testid="global-search-link" aria-label="Buscar ordem de serviço">
        <Search size={17}/><span>Buscar ordem de serviço...</span><kbd className="search-kbd"><Command size={11}/>K</kbd>
       </button>
+      <button type="button" className="icon-btn mobile-search-btn" onClick={()=>setSearchOpen(true)} data-testid="mobile-search-button" aria-label="Buscar ordem de serviço"><Search size={19}/></button>
       <span className="topbar-separator"/>
       {isAdmin&&(
        <div className="notif-wrapper" ref={notifRef}>
