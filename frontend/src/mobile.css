@@ -1,0 +1,424 @@
+/*
+ * Celular (até 760px). Carregado depois do App.css.
+ * Tudo que muda aparência está dentro do @media abaixo, para o desktop não
+ * mudar. Fora dele ficam só elementos que não existem no desktop (escondidos).
+ *
+ * Metas: campos com 16px (o iPhone dá zoom em campos menores), alvos de toque
+ * com pelo menos 44px, texto auxiliar com pelo menos 11px e nada cortado.
+ */
+
+.mobile-search-btn,
+.notes-more { display: none; }
+
+@media (max-width: 760px) {
+
+  /* Texto auxiliar: tudo que no App.css estava entre 8 e 10px sobe para 11px
+     (lista gerada a partir do App.css; avatares, marca e atalhos de teclado ficam de fora). */
+  .action-item span,
+  .activity-item small,
+  .activity-item strong,
+  .activity-item time,
+  .billing-note,
+  .card-foot > span,
+  .chart-legend,
+  .company-readonly-grid small,
+  .company-readonly-grid span,
+  .company-switch span,
+  .count-pill,
+  .cp-date,
+  .cp-label,
+  .customer-cell small,
+  .demo-badge,
+  .detail-label,
+  .discount-pill,
+  .donut-center span,
+  .donut-legend > div,
+  .eyebrow,
+  .feat-item-info span,
+  .features-title,
+  .field-list span,
+  .finance-paid,
+  .finance-partial,
+  .finance-unpaid,
+  .folder-action-item,
+  .folder-client,
+  .folder-due,
+  .folder-empty,
+  .folder-number,
+  .folder-open-hint,
+  .folder-priority,
+  .folder-section-title > span:last-child,
+  .folder-status,
+  .folder-total,
+  .folders-total,
+  .folders-view-intro span,
+  .folders-view-intro span:not(.folders-total),
+  .global-search-footer,
+  .global-search-section-title,
+  .integration-card > span,
+  .kanban-client,
+  .kanban-title,
+  .kanban-title > span:last-child,
+  .logs-row b,
+  .logs-row small,
+  .logs-row>span:nth-child(2),
+  .logs-row>span:nth-child(3),
+  .logs-table-head,
+  .main-footer,
+  .nav-label,
+  .niche-option,
+  .notice-line,
+  .notif-content span,
+  .notif-view-all,
+  .notification-row small,
+  .oauth-actions>span,
+  .oqv-chip,
+  .oqv-info dt,
+  .oqv-quote-line small,
+  .oqv-text dt,
+  .oqv-timeline span,
+  .order-table .order-number,
+  .order-table .status-badge,
+  .panel-head p,
+  .panel-kicker,
+  .payment-security-note,
+  .pix-details dt,
+  .plan-badge,
+  .plan-current-badge,
+  .priority-high,
+  .priority-normal,
+  .priority-urgent,
+  .profile-dd-info .profile-dd-email,
+  .profile-dd-info span,
+  .profile-dd-item span,
+  .profile-upload-button,
+  .profile-upload-copy small,
+  .profile-upload-copy span,
+  .psc-badge,
+  .psc-info span,
+  .psc-limits span,
+  .quote-line label,
+  .quote-preview small,
+  .role-label,
+  .search-item-contacts,
+  .search-item-doc,
+  .search-item-subtitle,
+  .settings-eyebrow,
+  .sms-price span,
+  .stat-bottom,
+  .stat-top,
+  .status-badge,
+  .status-tabs span,
+  .success-pill,
+  .table-footer,
+  .table-technician,
+  .tech-row > span:last-child,
+  .tech-row small,
+  .tech-row strong,
+  .text-link,
+  .timeline-entry span,
+  .user-profile > div > span,
+  .workspace-status span,
+  .workspace-status strong { font-size: 11px; }
+
+  /* ---------- Fase 1: base ---------- */
+
+  input, select, textarea,
+  .field input, .field select, .field textarea { font-size: 16px !important; }
+  input::placeholder, textarea::placeholder { font-size: 15px; }
+
+  .icon-btn { width: 44px; height: 44px; border-radius: 9px; }
+  .btn { min-height: 44px; }
+  .btn-small { min-height: 40px; }
+
+  /* Links soltos: área de toque maior sem mudar o espaço que ocupam. */
+  .text-link, .back-link, .forgot-password-btn,
+  [data-testid="auth-toggle"], [data-testid="back-to-workspace"],
+  [data-testid="view-all-orders"] {
+    display: inline-flex; align-items: center; min-height: 44px;
+  }
+  .back-link { margin-bottom: 4px; }
+  [data-testid="auth-toggle"] { padding: 0 6px; min-width: 44px; justify-content: center; }
+
+  .eyebrow { font-size: 11px; }
+  .page-head p { font-size: 13px; }
+  .main-footer { font-size: 11px; flex-wrap: wrap; gap: 6px; }
+
+  /* Topo: um botão de menu, busca, notificações e perfil, todos com 44px. */
+  .topbar { height: 60px; padding: 0 10px; }
+  .breadcrumb { gap: 4px; }
+  .breadcrumb strong { font-size: 14px; margin-left: 2px; }
+  .sidebar-toggle-btn { display: none !important; }
+  .topbar-right { gap: 4px; }
+  .mobile-search-btn { display: inline-flex; }
+  .notification-btn { width: 44px; height: 44px; }
+  .profile-avatar-btn { width: 44px; height: 44px; display: grid; place-items: center; }
+
+  /* Menu lateral: rola por inteiro, o "Sair" fica sempre alcançável. */
+  .sidebar {
+    width: min(290px, 86vw);
+    height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px 14px 0;
+  }
+  .sidebar .nav-item { min-height: 46px; font-size: 14px; }
+  .sidebar .nav-label { font-size: 11px; }
+  .sidebar-bottom { padding-top: 18px; padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+  .workspace-status strong { font-size: 12px; }
+  .workspace-status span { font-size: 11px; }
+  .user-profile span { font-size: 12px; }
+  .company-switch span { font-size: 11px; }
+
+  /* Conteúdo: espaço embaixo para o botão de voz não cobrir a última linha. */
+  .main-content { padding: 22px 16px 96px; }
+
+  /* Botão de voz: menor, longe da barra do iPhone, some com modal ou menu aberto. */
+  .assistant-fab {
+    width: 50px; height: 50px;
+    right: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  body:has([role="dialog"]) .assistant-fab,
+  body:has(.sidebar.sidebar-open) .assistant-fab { display: none; }
+
+  /* ---------- Fase 1: texto miúdo ---------- */
+
+  .stat-top { font-size: 12px; }
+  .stat-bottom { font-size: 11px; }
+  .chart-legend, .donut-legend > div { font-size: 11px; }
+  .status-badge, .order-table .status-badge { font-size: 11px; padding: 4px 8px; }
+  .table-footer { font-size: 11px; }
+  .activity-item time { font-size: 11px; }
+  .notification-row small { font-size: 11px; }
+  .niche-option { font-size: 12px; }
+  .section-heading h2 { font-size: 14px; }
+  .demo-badge { font-size: 10px; }
+
+  /* ---------- Fase 2: tabelas viram cards ---------- */
+
+  .order-table thead { display: none; }
+  .order-table, .order-table tbody { display: block; width: 100%; }
+  .order-table tbody tr {
+    display: grid;
+    gap: 6px 10px;
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .order-table tbody tr:last-child { border-bottom: 0; }
+  .order-table tbody td {
+    display: block;
+    padding: 0 !important;
+    border: 0 !important;
+    width: auto !important;
+    min-width: 0;
+    overflow: visible !important;
+    white-space: normal !important;
+    text-overflow: clip !important;
+    font-size: 13px;
+    text-align: left;
+  }
+  .order-table .customer-cell { gap: 10px; }
+  .order-table .customer-cell small { font-size: 12px; }
+
+  /* Ordens (painel, lista de ordens e financeiro) */
+  [data-testid="orders-table"] tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto 44px;
+    grid-template-areas:
+      "num status status"
+      "client client client"
+      "item item item"
+      "meta date action";
+    align-items: center;
+  }
+  [data-testid="orders-table"] td:nth-child(1) { grid-area: num; }
+  [data-testid="orders-table"] td:nth-child(2) { grid-area: client; }
+  [data-testid="orders-table"] td:nth-child(3) { grid-area: item; }
+  [data-testid="orders-table"] td:nth-child(4) { grid-area: status; justify-self: end; }
+  [data-testid="orders-table"] td:nth-child(5) { grid-area: meta; }
+  [data-testid="orders-table"] td:nth-child(6) { grid-area: date; justify-self: end; }
+  [data-testid="orders-table"] td:nth-child(7) { grid-area: action; justify-self: end; }
+  [data-testid="orders-table"] td.hide-mobile,
+  [data-testid="orders-table"] td.hide-medium { display: block !important; }
+  [data-testid="orders-table"] .order-number { font-size: 13px; font-weight: 600; }
+  [data-testid="orders-table"] .customer-cell > div { font-size: 14px; color: #e6e9f2; }
+  [data-testid="orders-table"] .customer-cell .avatar { display: none; }
+  [data-testid="orders-table"] .item-name { font-size: 13px; color: #aab3c8; }
+  [data-testid="orders-table"] td:nth-child(5),
+  [data-testid="orders-table"] td:nth-child(6) { font-size: 12px; color: #8b95ab; }
+  [data-testid="orders-table"] td:nth-child(5) small { display: inline !important; font-size: 12px !important; }
+  [data-testid="orders-table"] td:nth-child(5) small::before { content: " · "; }
+  [data-testid="orders-table"] .table-technician .avatar { display: none; }
+
+  /* Financeiro: o serviço já aparece sob o cliente; o saldo ganha rótulo. */
+  [data-testid="orders-table"] tr:has([data-testid^="payment-status-"]) td:nth-child(3) { display: none !important; }
+  [data-testid="orders-table"] tr:has([data-testid^="payment-status-"]) td:nth-child(6)::before { content: "Saldo "; color: #6f7a92; }
+  [data-testid="orders-table"] tr:has([data-testid^="payment-status-"]) td:nth-child(6) { color: #e6e9f2; font-weight: 600; }
+
+  /* Clientes */
+  [data-testid="clients-table"] tbody tr {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-areas: "client edit" "email email" "phone consent";
+    align-items: center;
+  }
+  [data-testid="clients-table"] td:nth-child(1) { grid-area: client; }
+  [data-testid="clients-table"] td:nth-child(2) { grid-area: email; }
+  [data-testid="clients-table"] td:nth-child(3) { grid-area: phone; }
+  [data-testid="clients-table"] td:nth-child(4) { grid-area: consent; justify-self: end; font-size: 12px; }
+  [data-testid="clients-table"] td:nth-child(5) { grid-area: edit; justify-self: end; }
+  [data-testid="clients-table"] td.hide-mobile { display: block !important; }
+  [data-testid="clients-table"] .customer-cell > div { font-size: 14px; color: #e6e9f2; }
+  [data-testid="clients-table"] td:nth-child(2),
+  [data-testid="clients-table"] td:nth-child(3) { font-size: 13px; color: #aab3c8; word-break: break-word; }
+
+  /* Serviços */
+  [data-testid="services-table"] tbody tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name actions" "price actions";
+    align-items: center;
+  }
+  [data-testid="services-table"] td:nth-child(1) { grid-area: name; font-size: 14px; }
+  [data-testid="services-table"] td:nth-child(2) { grid-area: price; color: #aab3c8; }
+  [data-testid="services-table"] td:nth-child(3) { grid-area: actions; }
+
+  /* Paginação */
+  .table-footer { flex-wrap: wrap; gap: 8px; padding: 12px 14px; }
+  .table-foot-actions .icon-btn { width: 44px; height: 44px; }
+
+  /* ---------- Fase 2: modais como folha que sobe de baixo ---------- */
+
+  .app-modal {
+    top: auto !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    transform: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: 92dvh !important;
+    border-radius: 18px 18px 0 0 !important;
+    padding: 22px 18px calc(18px + env(safe-area-inset-bottom)) !important;
+    animation: sheetUp .24s cubic-bezier(.23, 1, .32, 1) !important;
+  }
+  .app-modal > button[data-testid="dialog-close-button"] {
+    width: 44px; height: 44px; top: 10px; right: 10px;
+    display: grid; place-items: center;
+  }
+  .app-modal h2 { padding-right: 44px; }
+  /* Botões do formulário presos no rodapé da folha. */
+  .app-modal .form-actions {
+    position: sticky;
+    bottom: calc(-18px - env(safe-area-inset-bottom));
+    margin: 18px -18px calc(-18px - env(safe-area-inset-bottom));
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+    background: #151a27;
+    z-index: 3;
+  }
+  .app-modal .form-actions .btn { flex: 1; justify-content: center; }
+
+  /* ---------- Fase 2: abas com rolagem lateral ---------- */
+
+  .status-tabs, .settings-tabs {
+    scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+    padding-right: 28px;
+    scrollbar-width: none;
+  }
+  .status-tabs::-webkit-scrollbar, .settings-tabs::-webkit-scrollbar { display: none; }
+  .status-tabs button, .settings-tabs button { scroll-snap-align: start; min-height: 44px; font-size: 13px; }
+  .status-tabs button { padding-bottom: 10px; align-items: center; }
+
+  /* Filtros: busca e alternador de visão numa linha, cada filtro numa linha inteira. */
+  .filters-bar > select { height: 44px; }
+  .filters-bar:has(.view-switch) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .filters-bar:has(.view-switch) > .search-box { grid-column: 1; grid-row: 1; min-width: 0; }
+  .filters-bar:has(.view-switch) > .view-switch { grid-column: 2; grid-row: 1; }
+  .filters-bar:has(.view-switch) > select { grid-column: 1 / -1; width: 100%; }
+  .view-switch button { min-width: 44px; height: 44px; }
+
+  /* Busca global: sem atalhos de teclado, que não existem no toque. */
+  .global-search-footer, .global-search-close-btn { display: none !important; }
+  .global-search-item { min-height: 52px; }
+
+  /* ---------- Fase 3: telas específicas ---------- */
+
+  /* Kanban: uma coluna por tela, cards sem empilhar (no toque não há "passar o mouse"). */
+  .kanban { scroll-snap-type: x mandatory; margin: 0 -16px !important; padding-left: 16px !important; padding-right: 16px !important; scroll-padding: 0 16px; }
+  .kanban-column, .folder-kanban-column {
+    flex: 0 0 calc(100vw - 52px) !important;
+    width: calc(100vw - 52px) !important;
+    max-height: none !important;
+    scroll-snap-align: center;
+  }
+  .folder-kanban-scroll { padding: 16px 10px 14px !important; gap: 12px !important; overflow: visible !important; }
+  .folder-kanban-scroll .order-folder-card { margin-bottom: 0 !important; min-height: 0 !important; }
+  .folder-kanban-scroll .order-folder-card:hover,
+  .kanban-cards-scroll > .order-folder-card:hover,
+  .kanban-cards-scroll > .order-folder-card:nth-child(even):hover { transform: none !important; }
+  .kanban-title { font-size: 13px; }
+  .folder-client, .folder-due, .folder-total { font-size: 11px; }
+  .folder-item { font-size: 13px; }
+
+  /* Planos: um por linha, o mais popular primeiro. */
+  .plans-wrapper { gap: 22px; }
+  .current-plan-banner { flex-direction: column; align-items: flex-start; padding: 16px; }
+  .cp-right { align-items: flex-start; }
+  .cp-label, .cp-date { font-size: 11px; }
+  .billing-toggle-container { margin: 0; }
+  .billing-toggle { width: 100%; }
+  .bt-btn { flex: 1; justify-content: center; min-height: 44px; padding: 8px 10px; font-size: 13px; flex-wrap: wrap; gap: 4px; }
+  .bt-btn.active .discount-pill { background: #fff; color: #5b47d6; border-color: transparent; }
+  .discount-pill { font-size: 11px; }
+  .plans-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .plan-card { padding: 22px 18px; }
+  .plan-card.popular { order: -1; }
+  .plan-card:hover { transform: none; }
+  .plan-badge, .plan-current-badge { font-size: 11px; }
+  .plan-card.popular.current .plan-current-badge { top: 46px; }
+  .billing-note { font-size: 12px; }
+
+  /* Comparativo: cada recurso vira um bloco com os três planos lado a lado. */
+  .matrix-section { padding: 20px 14px; }
+  .matrix-title { font-size: 18px; }
+  .matrix-subtitle { font-size: 12px; }
+  .matrix-table-wrap { overflow: visible; }
+  .matrix-table, .matrix-table tbody { display: block; }
+  .matrix-table thead { display: none; }
+  .matrix-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 14px 0;
+    border-bottom: 1px solid #1f2536;
+  }
+  .matrix-table tbody td { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 0; font-size: 13px; border-radius: 8px; background: #161b2b; text-align: center; }
+  .matrix-table tbody td:first-child { grid-column: 1 / -1; align-items: stretch; background: none; padding: 0 0 4px; text-align: left; }
+  .matrix-table tbody td.tc::before { font-size: 11px; color: #7c87a1; font-weight: 600; }
+  .matrix-table tbody td:nth-child(2)::before { content: "Starter"; }
+  .matrix-table tbody td:nth-child(3)::before { content: "Pro"; color: #a395f8; }
+  .matrix-table tbody td:nth-child(4)::before { content: "Enterprise"; }
+  .feat-item-info strong { font-size: 14px; }
+  .feat-item-info span { font-size: 12px; }
+  .faq-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .faq-question { min-height: 44px; font-size: 14px; }
+
+  /* Página da OS: notificações mostram as 3 últimas até pedir mais. */
+  .notes-section:not(.expanded) > .notification-row:nth-of-type(n+4) { display: none; }
+  .notes-more { display: inline-flex; margin-top: 4px; }
+
+  /* Eixos dos gráficos e textos com tamanho fixo no próprio componente. */
+  .recharts-cartesian-axis-tick-value { font-size: 11px; }
+  .detail-section p[style] { font-size: 12px !important; }
+
+  /* Login e cadastro */
+  .password-toggle { width: 44px; height: 44px; }
+  .forgot-password-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .auth-form small, .auth-form .brand small { font-size: 10px; }
+  .niche-option { min-height: 52px; }
+}
+
+@keyframes sheetUp {
+  from { translate: 0 40px; opacity: .4; }
+  to { translate: 0 0; opacity: 1; }
+}
