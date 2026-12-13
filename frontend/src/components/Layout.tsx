@@ -1,10 +1,10 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {NavLink,Outlet,useLocation,Link} from 'react-router-dom';
-import {LayoutDashboard,ClipboardList,Tags,Users,Wallet,BarChart3,Settings,ChevronsUpDown,Bell,Search,Menu,LogOut,ShieldCheck,Command,PanelRightOpen,PanelLeftOpen,Activity,ArrowUpRight as AUR,X,User,ChevronRight,Zap} from 'lucide-react';
+import {LayoutDashboard,ClipboardList,Tags,Users,Wallet,BarChart3,Settings,ChevronsUpDown,Bell,Search,Menu,LogOut,ShieldCheck,Command,PanelRightOpen,PanelLeftOpen,Activity,ArrowUpRight as AUR,X,User,ChevronRight,Zap,Mic} from 'lucide-react';
 import {useSession} from '../lib/session';
 import {Avatar,UserAvatar,IconBtn,CompanyLogo} from './Common';
 import {GlobalSearch} from './GlobalSearch';
-import {VoiceAssistant} from './VoiceAssistant';
+import {VoiceAssistant,openAssistant} from './VoiceAssistant';
 
 const navigation=[
  {to:'/',label:'Visão geral',icon:LayoutDashboard,admin:true},
@@ -223,6 +223,8 @@ export default function Layout(){
        <Search size={17}/><span>Buscar ordem de serviço...</span><kbd className="search-kbd"><Command size={11}/>K</kbd>
       </button>
       <span className="topbar-separator"/>
+      {/* No celular o assistente também fica no topo, que está sempre visível. */}
+      <button type="button" className="notification-btn assistant-topbar-btn" onClick={openAssistant} data-testid="assistant-topbar" aria-label="Abrir assistente de voz" title="Assistente de voz"><Mic size={18}/></button>
       {isAdmin&&(
        <div className="notif-wrapper" ref={notifRef}>
         <button

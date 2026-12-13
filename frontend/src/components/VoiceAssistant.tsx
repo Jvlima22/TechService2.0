@@ -8,6 +8,10 @@ import {toast} from 'sonner';
 type Action={token:string;kind:string;title:string;details:string[];danger:boolean;state:'pending'|'running'|'done'|'dismissed';link?:string};
 type Msg={role:'user'|'assistant';content:string;actions?:Action[]};
 
+// Outros botões (ex.: o do topo no celular) abrem o painel por este evento.
+const OPEN_ASSISTANT='tech-service:open-assistant';
+export const openAssistant=()=>window.dispatchEvent(new Event(OPEN_ASSISTANT));
+
 const Recognition:any=typeof window!=='undefined'?((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition):null;
 const EXAMPLES=['Cadastre a cliente Maria Souza, telefone 11 98888-7777','Abra uma OS para a Maria: notebook não liga, prioridade alta','Mude a OS 12 para em execução'];
 const stateText:Record<string,string>={pending:'aguardando confirmação',running:'executando',done:'confirmada pelo usuário',dismissed:'descartada pelo usuário'};
@@ -29,6 +33,7 @@ export function VoiceAssistant(){
 
  useEffect(()=>{body.current?.scrollTo({top:body.current.scrollHeight,behavior:'smooth'});},[messages,busy]);
  useEffect(()=>()=>recognition.current?.abort(),[]);
+ useEffect(()=>{const show=()=>setOpen(true);window.addEventListener(OPEN_ASSISTANT,show);return()=>window.removeEventListener(OPEN_ASSISTANT,show);},[]);
 
  const send=async(raw:string)=>{
   const text=raw.trim();if(!text||busy)return;
