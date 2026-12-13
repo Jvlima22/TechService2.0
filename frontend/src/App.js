@@ -29,6 +29,7 @@ function AppContent(){
       <Route path="/auth/:mode" element={<Auth/>}/>
       <Route path="/auth/reset/:token" element={<Auth/>}/>
       <Route path="/p/:token" element={<PublicOrder/>}/>
+      <Route path="/p" element={<PublicOrder/>}/>
       <Route element={<Private/>}>
         <Route index element={<Overview/>}/>
         <Route path="orders" element={<Orders/>}/>

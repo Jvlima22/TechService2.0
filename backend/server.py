@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -31,6 +32,11 @@ async def ensure_indexes():
         await db.notifications.create_index([('company_id',1),('state',1),('next_attempt',1)])
         await db.cron_runs.create_index('run_id',unique=True)
         await db.auth_limits.create_index('expires_at',expireAfterSeconds=0)
+        # Códigos de link (orçamento e nova senha) somem sozinhos depois do prazo.
+        await db.approval_links.create_index('purge_at',expireAfterSeconds=0)
+        await db.approval_links.create_index([('company_id',1),('order_id',1)])
+        await db.password_resets.create_index('purge_at',expireAfterSeconds=0)
+        await db.password_resets.create_index([('company_id',1),('user_id',1)])
         from storage import init_storage
         await init_storage()
         _indexes['ready']=True
@@ -59,6 +65,10 @@ async def auth_rate_limit(request:Request,call_next):
         if result['count']>30:return JSONResponse({'detail':'Muitas tentativas. Aguarde um minuto.'},status_code=429)
     return await call_next(request)
 
+# Tira dos logs o código dos links públicos de orçamento.
+def redact(path):
+    return re.sub(r'^(/api/public/orders/)[^/]+',r'\1***',path)
+
 # Registra nos logs da Vercel toda resposta de erro da API (sem corpo, token
 # ou dados do usuário), para diagnosticar falhas que o navegador só mostra
 # como um número.
@@ -66,7 +76,7 @@ async def auth_rate_limit(request:Request,call_next):
 async def log_api_errors(request:Request,call_next):
     response=await call_next(request)
     if request.url.path.startswith('/api/') and response.status_code>=400:
-        logging.warning('API %s %s -> %s',request.method,request.url.path,response.status_code)
+        logging.warning('API %s %s -> %s',request.method,redact(request.url.path),response.status_code)
     return response
 
 @app.get('/api/')

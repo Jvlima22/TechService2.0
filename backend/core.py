@@ -1,4 +1,6 @@
 import asyncio
+import hashlib
+import secrets
 import logging
 import os
 import uuid
@@ -44,6 +46,17 @@ db = _Database()
 JWT_SECRET = os.environ['JWT_SECRET']
 bearer = HTTPBearer(auto_error=False)
 def now(): return datetime.now(timezone.utc).isoformat()
+
+# Links enviados por e-mail/WhatsApp (orçamento, nova senha) usam um código
+# aleatório sem nenhum dado dentro. O banco guarda só o hash do código.
+def new_link_token(): return secrets.token_urlsafe(32)
+def token_hash(token): return hashlib.sha256(token.encode()).hexdigest()
+
+# Campos da empresa que podem ir ao navegador. Nunca envie o documento inteiro:
+# ele guarda tokens do gateway e OAuth (payment_settings) e caminhos internos.
+PUBLIC_COMPANY_FIELDS = ('id','company_id','name','code','niche','custom_fields','demo','counter','logo_url','created_at','plan','plan_name','plan_status','users_limit','subscription_updated_at')
+def public_company(company):
+    return {k: company[k] for k in PUBLIC_COMPANY_FIELDS if k in company}
 def uid(): return str(uuid.uuid4())
 
 class Repo:

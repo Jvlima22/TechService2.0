@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useLinkToken, forgetLinkToken } from '../lib/linkToken';
 import {
   Laptop,
   Car,
@@ -109,7 +110,8 @@ function ForgotView({ onBack }: { onBack: () => void }) {
   );
 }
 
-function ResetView({ token }: { token: string }) {
+function ResetView() {
+  const token = useLinkToken('reset-link', '/auth/reset');
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -123,6 +125,7 @@ function ResetView({ token }: { token: string }) {
     setError('');
     try {
       await api.post('/auth/reset-password', { token, password });
+      forgetLinkToken('reset-link');
       setDone(true);
       setTimeout(() => navigate('/auth/login'), 3000);
     } catch (err) {
@@ -241,9 +244,9 @@ function Showcase() {
 }
 
 export default function Auth() {
-  const { mode, token } = useParams();
+  const { mode, token: urlToken } = useParams();
   const registering = mode === 'register';
-  const isReset = !!token;
+  const isReset = !!urlToken || mode === 'reset';
 
   const [niche, setNiche] = useState('assistance');
   const [busy, setBusy] = useState(false);
@@ -276,7 +279,7 @@ export default function Auth() {
   if (isReset) {
     return (
       <div className="auth-split-layout">
-        <main className="auth-form-side"><ResetView token={token!} /></main>
+        <main className="auth-form-side"><ResetView /></main>
         <Showcase />
       </div>
     );

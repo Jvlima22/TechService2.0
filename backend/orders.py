@@ -1,10 +1,8 @@
-import hashlib
 import os
-import jwt
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
-from core import Repo, require, now, uid, audit, order_view, JWT_SECRET, authorize
+from core import Repo, db, require, now, uid, audit, order_view, authorize, new_link_token, token_hash
 from models import OrderInput, QuoteInput, Transition, Decision, Payment
 from templates import template, validate_fields, status_label, STATUSES, TRANSITIONS
 import asaas
@@ -87,8 +85,11 @@ async def quote(order_id:str,data:QuoteInput,p=Depends(require('operate'))):
 async def request_approval(repo,order,p,tasks):
     if not order.get('quote') or not order.get('diagnosis'): raise HTTPException(422,'Registre o diagnóstico e pelo menos um item de orçamento')
     expires=datetime.now(timezone.utc)+timedelta(days=3)
-    token=jwt.encode({'scope':'approval','company_id':repo.company_id,'order_id':order['id'],'jti':uid(),'exp':expires}, JWT_SECRET, algorithm='HS256')
-    new=await commit(repo,order,{'status':'awaiting','approval_hash':hashlib.sha256(token.encode()).hexdigest(),'approval_expires':expires.isoformat(),'approval_decision':None})
+    # Código aleatório no link: não carrega ID de empresa, de OS nem assinatura.
+    token=new_link_token();hashed=token_hash(token)
+    new=await commit(repo,order,{'status':'awaiting','approval_hash':hashed,'approval_expires':expires.isoformat(),'approval_decision':None})
+    await db.approval_links.delete_many({'company_id':repo.company_id,'order_id':order['id']})
+    await db.approval_links.insert_one({'_id':hashed,'company_id':repo.company_id,'order_id':order['id'],'expires_at':expires,'purge_at':expires+timedelta(days=30)})
     await audit(p,'status_changed','Orçamento enviado para aprovação',order['id'],{'from':order['status'],'to':'awaiting'})
     link=f"{os.environ['APP_URL'].rstrip('/')}/p/{token}"
     await notify(repo,new,tasks,link)
@@ -141,15 +142,15 @@ async def pix_charge(order_id:str,p=Depends(require('finance'))):
     return {'order_id':order_id,'number':order['number'],'amount':amount,'pix_key':key,'copy_paste':pix_payload(key,amount,company.get('name','TECH SERVICE')),'mode':'direct'}
 
 async def resolve_public(token):
-    try:
-        payload=jwt.decode(token,JWT_SECRET,algorithms=['HS256'],options={'verify_exp':False})
-        if payload.get('scope')!='approval': raise ValueError()
-    except Exception: raise HTTPException(404,'Link inválido')
-    p={'id':'customer','name':'Cliente','role':'customer','company_id':payload['company_id']}; authorize(p,'approve')
-    repo=Repo(p); order=await repo.one('orders',{'id':payload['order_id']})
-    token_hash=hashlib.sha256(token.encode()).hexdigest()
-    if order.get('approval_hash')!=token_hash: raise HTTPException(410,'Este link foi substituído ou não está mais disponível')
-    if payload['exp']<datetime.now(timezone.utc).timestamp():
+    if not token or len(token)>100: raise HTTPException(404,'Link inválido')
+    hashed=token_hash(token)
+    link=await db.approval_links.find_one({'_id':hashed})
+    if not link: raise HTTPException(404,'Link inválido ou não está mais disponível')
+    p={'id':'customer','name':'Cliente','role':'customer','company_id':link['company_id']}; authorize(p,'approve')
+    repo=Repo(p); order=await repo.one('orders',{'id':link['order_id']},required=False)
+    if not order or order.get('approval_hash')!=hashed: raise HTTPException(410,'Este link foi substituído ou não está mais disponível')
+    expires=link['expires_at'] if link['expires_at'].tzinfo else link['expires_at'].replace(tzinfo=timezone.utc)
+    if expires<datetime.now(timezone.utc):
         await expire(repo,order)
         raise HTTPException(410,'Orçamento expirado. Solicite um novo link à empresa.')
     return p,repo,order
