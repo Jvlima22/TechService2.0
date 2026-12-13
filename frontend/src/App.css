@@ -4576,7 +4576,7 @@ select {
 }
 
 /* Modal de resumo da OS */
-.order-quick-view { max-width: 760px !important; gap: 18px !important; }
+.order-quick-view { width: calc(100vw - 48px) !important; max-width: 1180px !important; max-height: calc(100dvh - 32px) !important; gap: 16px !important; padding: 24px 26px !important; }
 .order-quick-view [data-testid="order-quick-view-description"] { font-size: 13px; color: #c9d1e3; margin-top: 4px; padding-right: 60px; }
 .oqv-menu-wrap { position: absolute; top: 14px; right: 46px; z-index: 5; }
 .oqv-menu-button { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 7px; border: 1px solid #32374c; background: #1a2030; color: #aab3c8; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
@@ -4590,7 +4590,24 @@ select {
 .oqv-chip { font-size: 10px; color: #aab3c8; border: 1px solid #2f3548; border-radius: 999px; padding: 4px 9px; }
 .oqv-chip.priority-high { color: #edb55c; border-color: #5a4a2c; }
 .oqv-chip.priority-urgent { color: #f0788b; border-color: #5c2f3a; }
-.oqv-section, .oqv-form { border: 1px solid #272c3e; border-radius: 10px; background: #121725; padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+/* Telas largas: 3 colunas (serviço e cliente | orçamento | atendimento);
+   médias: 2; celular: 1. As áreas mantêm cada bloco onde ele faz sentido. */
+.oqv-columns { display: grid; gap: 14px; align-items: start; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
+  grid-template-areas: "service budget attendance" "client budget attendance"; }
+.oqv-columns.no-budget { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "service attendance" "client attendance"; }
+.oqv-service { grid-area: service; }
+.oqv-budget { grid-area: budget; }
+.oqv-client { grid-area: client; }
+.oqv-attendance { grid-area: attendance; }
+.oqv-columns > .oqv-section { min-width: 0; }
+.oqv-section, .oqv-form { border: 1px solid #272c3e; border-radius: 10px; background: #121725; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; transition: border-color .15s, background .15s; }
+.oqv-section:hover { border-color: #353b55; background: #141a29; }
+.oqv-text dd.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.oqv-more { align-self: flex-start; background: none; border: 0; padding: 0; margin-top: 4px; font-size: 11px; color: #b5a3fa; cursor: pointer; }
+.oqv-more:hover { text-decoration: underline; }
+.oqv-section .oqv-quote { border-top: 0; padding-top: 0; }
+.oqv-quote-line { transition: background .12s; border-radius: 4px; }
+.oqv-quote-line:hover { background: #182036; }
 .oqv-section h3, .oqv-form h3 { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: #e6e9f2; margin: 0; }
 .oqv-section h3 svg, .oqv-form h3 svg { color: #9a8df5; }
 .oqv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 0; }
@@ -4601,18 +4618,29 @@ select {
 .oqv-contact a, a.oqv-contact { display: inline-flex; align-items: center; gap: 5px; color: #b5a3fa; text-decoration: none; }
 .oqv-contact a:hover, a.oqv-contact:hover { text-decoration: underline; }
 .oqv-quote { border-top: 1px solid #262b3c; padding-top: 6px; }
-.oqv-quote-line, .oqv-quote-total, .oqv-quote-sub { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; font-size: 12px; color: #c9d1e3; }
+.oqv-quote-line, .oqv-quote-total, .oqv-quote-sub { display: flex; justify-content: space-between; gap: 12px; padding: 7px 4px; font-size: 12px; color: #c9d1e3; }
 .oqv-quote-line { border-bottom: 1px solid #20253a; }
 .oqv-quote-line small { display: block; font-size: 10px; color: #737f98; margin-top: 2px; }
 .oqv-quote-line strong { font-weight: 500; white-space: nowrap; }
 .oqv-quote-total { font-weight: 700; color: #fff; font-size: 13px; padding-top: 10px; }
-.oqv-quote-sub { padding: 2px 0; font-size: 11px; color: #8e98ae; }
+.oqv-quote-sub { padding: 2px 4px; font-size: 11px; color: #8e98ae; }
 .oqv-timeline { display: flex; flex-direction: column; gap: 10px; border-left: 2px solid #2b3246; padding-left: 12px; }
 .oqv-timeline strong { display: block; font-size: 11px; font-weight: 500; color: #d0d8e8; }
 .oqv-timeline span { font-size: 10px; color: #737f98; }
 .oqv-timeline .text-link { background: none; border: 0; padding: 0; cursor: pointer; align-self: flex-start; }
 .oqv-form .muted { font-size: 11px; margin: 0; }
-.oqv-footer { margin-top: 2px; }
+.oqv-footer { margin-top: 0; padding-top: 14px !important; }
+@media (max-width: 1180px) and (min-width: 861px) {
+  .oqv-timeline > div:nth-child(n+3) { display: none; }
+}
+@media (max-width: 1180px) {
+  .oqv-columns, .oqv-columns.no-budget { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "service client" "budget attendance"; }
+  .oqv-columns.no-budget { grid-template-areas: "service client" "service attendance"; }
+}
+@media (max-width: 860px) {
+  .oqv-columns, .oqv-columns.no-budget { grid-template-columns: minmax(0, 1fr); grid-template-areas: "service" "budget" "client" "attendance"; }
+  .oqv-columns.no-budget { grid-template-areas: "service" "client" "attendance"; }
+}
 @media (max-width: 760px) {
   .order-quick-view { width: 100% !important; max-width: 100% !important; max-height: 100dvh !important; height: 100dvh; border-radius: 0 !important; padding: 18px 16px !important; }
   .oqv-grid { grid-template-columns: minmax(0, 1fr); }

@@ -29,6 +29,28 @@ const Info = ({label, children, testId}: any) => (
   <div className="oqv-info"><dt>{label}</dt><dd data-testid={testId}>{children || '—'}</dd></div>
 );
 
+// Texto longo aparece em até 3 linhas; "Ver mais" abre o resto ali mesmo,
+// para o modal não crescer além da tela com uma descrição grande.
+const LongText = ({label, text, testId}: {label: string; text: string; testId?: string}) => {
+  const ref = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setLong(el.scrollHeight > el.clientHeight + 1);
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [text]);
+  return <div className="oqv-text">
+    <dt>{label}</dt>
+    <dd ref={ref as any} data-testid={testId} className={open ? '' : 'clamped'}>{text || '—'}</dd>
+    {(long || open) && <button type="button" className="oqv-more" onClick={() => setOpen(!open)}>{open ? 'Ver menos' : 'Ver mais'}</button>}
+  </div>;
+};
+
 export function OrderQuickView({orderId, onClose, onChanged}: {orderId: string|null; onClose: () => void; onChanged?: () => void}) {
   const {session} = useSession();
   const t = useTexts();
@@ -146,8 +168,8 @@ export function OrderQuickView({orderId, onClose, onChanged}: {orderId: string|n
         <div className="form-actions"><Btn secondary type="button" testId="quick-payment-back" onClick={() => setMode('view')}>Voltar</Btn><Btn testId="quick-payment-submit" type="submit" disabled={busy}>Confirmar pagamento</Btn></div>
       </form>}
 
-      {mode === 'view' && <>
-        <section className="oqv-section" data-testid="quick-service">
+      {mode === 'view' && <div className={`oqv-columns${o.quote?.length > 0 ? '' : ' no-budget'}`}>
+        <section className="oqv-section oqv-service" data-testid="quick-service">
           <h3><ClipboardList size={14}/>Serviço</h3>
           <dl className="oqv-grid">
             <Info label="Entrada">{date(o.created_at, true)}</Info>
@@ -155,11 +177,15 @@ export function OrderQuickView({orderId, onClose, onChanged}: {orderId: string|n
             {o.completed_at && <Info label="Concluído em">{date(o.completed_at, true)}</Info>}
             {fields.map((f: any) => <Info key={f.id} label={f.name}>{String(o.item_fields?.[f.id] || o.custom_values?.[f.id])}</Info>)}
           </dl>
-          <div className="oqv-text"><dt>{t.problem_label}</dt><dd data-testid="quick-problem">{o.problem || '—'}</dd></div>
-          {o.diagnosis && <div className="oqv-text"><dt>Diagnóstico</dt><dd data-testid="quick-diagnosis">{o.diagnosis}</dd></div>}
+          <LongText label={t.problem_label} text={o.problem} testId="quick-problem"/>
+          {o.diagnosis && <LongText label="Diagnóstico" text={o.diagnosis} testId="quick-diagnosis"/>}
           {o.cancel_reason && <div className="error-alert" data-testid="quick-cancel-info">Cancelamento: {o.cancel_reason}</div>}
           {o.approval_decision && <div className="info-alert" data-testid="quick-approval-decision">{o.approval_decision.decision === 'approved' ? 'Aprovado' : 'Recusado'} por {o.approval_decision.name} em {date(o.approval_decision.at, true)}{o.approval_decision.reason && ` · ${o.approval_decision.reason}`}</div>}
-          {o.quote?.length > 0 && <div className="oqv-quote" data-testid="quick-quote">
+        </section>
+
+        {o.quote?.length > 0 && <section className="oqv-section oqv-budget" data-testid="quick-budget">
+          <h3><Wallet size={14}/>Orçamento</h3>
+          <div className="oqv-quote" data-testid="quick-quote">
             {o.quote.map((l: any, i: number) => <div className="oqv-quote-line" key={i}>
               <span>{l.description}{l.quantity !== 1 && <small>{l.quantity} × {money(l.unit_price)}</small>}</span>
               <strong>{money(l.quantity * l.unit_price)}</strong>
@@ -169,10 +195,10 @@ export function OrderQuickView({orderId, onClose, onChanged}: {orderId: string|n
               <div className="oqv-quote-sub"><span>Pago</span><span className="connected" data-testid="quick-paid">{money(paid)}</span></div>
               <div className="oqv-quote-sub"><span>Saldo pendente</span><span data-testid="quick-balance">{money(o.total - paid)}</span></div>
             </>}
-          </div>}
-        </section>
+          </div>
+        </section>}
 
-        <section className="oqv-section" data-testid="quick-client">
+        <section className="oqv-section oqv-client" data-testid="quick-client">
           <h3><User size={14}/>Cliente</h3>
           <dl className="oqv-grid">
             <Info label="Nome" testId="quick-client-name">{client.name || o.client_name}</Info>
@@ -180,10 +206,10 @@ export function OrderQuickView({orderId, onClose, onChanged}: {orderId: string|n
             <Info label="Telefone" testId="quick-client-phone">{client.phone && <span className="oqv-contact"><a href={`tel:${client.phone.replace(/[^\d+]/g, '')}`}><Phone size={12}/>{client.phone}</a>{wa && <a href={wa} target="_blank" rel="noreferrer" data-testid="quick-client-whatsapp"><MessageCircle size={12}/>WhatsApp</a>}</span>}</Info>
             <Info label="E-mail" testId="quick-client-email">{client.email && <a className="oqv-contact" href={`mailto:${client.email}`}><Mail size={12}/>{client.email}</a>}</Info>
           </dl>
-          {client.notes && <div className="oqv-text"><dt>Observações</dt><dd>{client.notes}</dd></div>}
+          {client.notes && <LongText label="Observações" text={client.notes}/>}
         </section>
 
-        <section className="oqv-section" data-testid="quick-attendance">
+        <section className="oqv-section oqv-attendance" data-testid="quick-attendance">
           <h3><Headphones size={14}/>Atendimento</h3>
           <dl className="oqv-grid">
             <Info label="Responsável" testId="quick-technician">{o.technician_name}</Info>
@@ -192,11 +218,11 @@ export function OrderQuickView({orderId, onClose, onChanged}: {orderId: string|n
             {approvalLink && <Info label="Link de aprovação">válido até {date(o.approval_expires, true)}</Info>}
           </dl>
           {history.length > 0 && <div className="oqv-timeline" data-testid="quick-history">
-            {history.slice(0, 5).map((h: any) => <div key={h.id}><strong>{h.description}</strong><span>{h.actor} · {date(h.created_at, true)}</span></div>)}
-            {history.length > 5 && <button type="button" className="text-link" onClick={openPage}>Ver as {history.length} atividades na página completa<ChevronRight size={12}/></button>}
+            {history.slice(0, 4).map((h: any) => <div key={h.id}><strong>{h.description}</strong><span>{h.actor} · {date(h.created_at, true)}</span></div>)}
+            {history.length > 4 && <button type="button" className="text-link" onClick={openPage}>Ver as {history.length} atividades na página completa<ChevronRight size={12}/></button>}
           </div>}
         </section>
-      </>}
+      </div>}
 
       <div className="form-actions oqv-footer">
         <Btn secondary testId="quick-close" onClick={onClose}>Fechar</Btn>
