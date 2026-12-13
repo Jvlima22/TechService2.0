@@ -368,7 +368,6 @@
   .billing-toggle-container { margin: 0; }
   .billing-toggle { width: 100%; }
   .bt-btn { flex: 1; justify-content: center; min-height: 44px; padding: 8px 10px; font-size: 13px; flex-wrap: wrap; gap: 4px; }
-  .bt-btn.active .discount-pill { background: #fff; color: #5b47d6; border-color: transparent; }
   .discount-pill { font-size: 11px; }
   .plans-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .plan-card { padding: 22px 18px; }

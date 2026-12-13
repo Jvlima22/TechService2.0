@@ -2739,6 +2739,8 @@ select {
   border-radius: 10px;
   text-transform: uppercase;
 }
+/* No botão ativo (roxo) o verde ficava ilegível: selo branco com texto roxo. */
+.bt-btn.active .discount-pill { background: #fff; color: #5b47d6; border-color: transparent; }
 .plans-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2798,6 +2800,9 @@ select {
   border-radius: 12px;
   text-transform: uppercase;
 }
+/* Plano que é o mais popular e também o atual: o selo "Seu plano" desce
+   para baixo do "Mais popular" em vez de ficar por cima dele. */
+.plan-card.popular.current .plan-current-badge { top: 42px; }
 .plan-header {
   display: flex;
   flex-direction: column;
